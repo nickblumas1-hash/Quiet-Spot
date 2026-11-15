@@ -47,7 +47,10 @@
   window.render = function () {
     baseRender();
     const up = document.getElementById("updated");
-    if (up) up.textContent = (online ? "Live · " : "Offline demo · ") + up.textContent;
+    if (up) {
+      const base = online ? up.textContent.replace(/\s*·\s*sample data/i, "") : up.textContent;
+      up.textContent = (online ? "Live · " : "Offline demo · ") + base;
+    }
     CAMPUS.forEach(b => b.areas.forEach(a => {
       const card = document.querySelector(`.card[data-id="${a.id}"]`);
       if (!card) return;
