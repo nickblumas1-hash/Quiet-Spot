@@ -212,7 +212,7 @@ def post_reading(area_id: str, reading: Reading):
 # ---------- static frontend (mounted last so /api wins) ----------
 
 _ROOT = Path(__file__).resolve().parent.parent
-FRONTEND = Path(os.environ.get("QS_FRONTEND", _ROOT / "frontend-samples" / "frontend-samples"))
+FRONTEND = Path(os.environ.get("QS_FRONTEND", _ROOT / "frontend-samples"))
 
 # Jacob's pages stay untouched: when served from here, each page gets its
 # live-data hook script injected just before </body>.
