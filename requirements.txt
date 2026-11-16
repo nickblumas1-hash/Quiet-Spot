@@ -1,3 +1,7 @@
 ultralytics>=8.3.0
 opencv-python
 numpy
+
+fastapi>=0.110
+uvicorn[standard]>=0.29
+tzdata  # time zone data; Windows has none built in
