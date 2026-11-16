@@ -105,3 +105,24 @@ a webcam or model download:
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Run the full demo (YOLO camera + live student page)
+
+One command starts the backend and the YOLO camera, and publishes the live count for one study area:
+
+```bash
+python app.py --serve --area w2
+```
+
+Then open http://localhost:8000 — the *Weldon Library · Group study tables* card shows the camera's count with a **● Live camera** badge. The camera window shows `Live -> w2` in green while counts are reaching the backend.
+
+| Option | What it does |
+| --- | --- |
+| `--area w2` | Study area this camera covers; publishes the count every 3 s. Omit it to run the camera on its own, as before. |
+| `--serve` | Starts the backend in the same process. Without it, run `uvicorn backend.main:app --reload` in another terminal. |
+| `--list-areas` | Prints every area id (`w1`–`w4`, `t1`, `t2`, `u1`, `u2`, `l1`, `l2`, `m1`) and exits. |
+| `--api URL` | Publish to a backend elsewhere, e.g. a teammate's laptop or a hosted URL. |
+
+The count is a rolling median of the last 5 frames (`SMOOTHING_WINDOW` in `config/settings.py`), so a single missed detection doesn't make the live number flicker. Only counts leave the laptop; video frames never do.
+
+Run the new tests with `python -m unittest tests.test_smoother tests.test_publisher`.
