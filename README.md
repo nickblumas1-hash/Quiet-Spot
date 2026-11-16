@@ -22,6 +22,10 @@ including when startup or frame capture fails.
 To choose a different webcam, run `python app.py --camera 1`. If the camera cannot
 open, check the connection, OS camera permissions, and other apps using it.
 
+The webcam requests **1280 x 720 (720p)** capture for a sharper preview. Actual
+resolution depends on camera support. Change `CAMERA_WIDTH` and `CAMERA_HEIGHT`
+in `config/settings.py` to request a different resolution.
+
 The first run downloads `yolo11n.pt` through Ultralytics and needs internet access.
 Later runs use the local file. For offline setup, put downloaded `yolo11n.pt`
 weights in the project root before starting. Weights are excluded from Git.

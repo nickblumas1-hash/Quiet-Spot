@@ -2,6 +2,8 @@
 
 import cv2
 
+from config.settings import CAMERA_HEIGHT, CAMERA_WIDTH
+
 
 class CameraHandler:
     """Read from the default webcam (index 0) or another camera index.
@@ -26,6 +28,10 @@ class CameraHandler:
                     f"Cannot open camera {self.camera_index}. Check that it is "
                     "connected, camera access is allowed, and no other app is using it."
                 )
+            # Request HD capture. Unsupported settings can return False; keep
+            # using the camera's available resolution in that case.
+            self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
+            self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
         except BaseException:
             self.release()
             raise

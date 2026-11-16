@@ -25,6 +25,8 @@ class CameraTests(unittest.TestCase):
         with CameraHandler() as camera:
             self.assertIs(camera.read_frame(), self.frame)
         self.video_capture.assert_called_once_with(0)
+        self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         self.capture.release.assert_called_once()
 
     def test_start_and_release_are_idempotent_and_can_restart(self):
