@@ -12,3 +12,8 @@ CAMERA_HEIGHT = 720
 # Defaults: Low = 0-4, Moderate = 5-14, High = 15+ people in the current frame.
 CROWD_MODERATE_THRESHOLD = 5
 CROWD_HIGH_THRESHOLD = 15
+
+# Publishing live counts to the Quiet Spot backend (see BACKEND.md).
+API_URL = "http://localhost:8000"  # Where `uvicorn backend.main:app` listens.
+PUBLISH_INTERVAL_S = 3.0  # Seconds between counts sent to the backend.
+SMOOTHING_WINDOW = 5  # Frames in the rolling median that steadies the count.
