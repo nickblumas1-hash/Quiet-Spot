@@ -1,11 +1,49 @@
 # Xcelerate
 
-## Local webcam person detection
+Xcelerate helps students find quieter campus spaces using person counts and
+occupancy levels. The repository includes a Quiet Spot web dashboard with a
+FastAPI/SQLite backend, a browser camera page, and a standalone YOLO11n webcam
+preview.
 
-Install the computer vision dependencies, then start the preview:
+## Setup
+
+Run commands from the project root. Create a virtual environment and install the
+dependencies with PowerShell:
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+The commands below use `python`; if your virtual environment is not activated,
+replace it with `.\.venv\Scripts\python.exe`.
+
+## Web dashboard
+
+Start the backend, which also serves the browser pages:
+
+```powershell
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+- Student dashboard: <http://localhost:8000/>
+- Camera/admin page: <http://localhost:8000/detect.html>
+- Interactive API documentation: <http://localhost:8000/docs>
+
+On the camera page, select the area the camera covers and start the camera.
+The browser sends person counts and average confidence to the backend. Areas
+with a camera reading from the last 60 seconds show live data; other areas use
+synthetic demo readings. The backend creates `data/quietspot.db` on first startup.
+
+See [BACKEND.md](BACKEND.md) for API details and backend configuration. Use
+`requirements.txt` for installation; the `requirements-backend.txt` referenced
+there is not present in this repository.
+
+## Local webcam person detection
+
+After setup, start the standalone preview:
+
+```powershell
 python app.py
 ```
 
@@ -19,7 +57,16 @@ are ignored. Press **Q**, **Escape**, or close the window to stop. **Ctrl+C** in
 terminal also stops it. The camera and preview windows are released on exit,
 including when startup or frame capture fails.
 
-To choose a different webcam, run `python app.py --camera 1`. If the camera cannot
+### Options
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--camera` | `0` | Webcam index; use `1` to try another camera. |
+| `--confidence` | `0.5` | Minimum person detection confidence, from `0` to `1`. |
+| `--moderate-threshold` | `5` | Inclusive person count at which the crowd becomes Moderate. |
+| `--high-threshold` | `15` | Inclusive person count at which the crowd becomes High. |
+
+Run `python app.py --help` to see the available options. If the camera cannot
 open, check the connection, OS camera permissions, and other apps using it.
 
 The webcam requests **1280 x 720 (720p)** capture for a sharper preview. Actual
@@ -98,6 +145,8 @@ python app.py
 - [x] Count detections in each frame
 - [x] Implement `CrowdClassifier` class
 - [x] Create configurable crowd thresholds
+
+## Tests
 
 Run automated filtering, counting, classification, annotation, camera lifecycle, and preview checks without
 a webcam or model download:
