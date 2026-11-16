@@ -8,7 +8,7 @@ def draw_detections(frame, detections):
     annotated = frame.copy()
     for detection in detections:
         x1, y1, x2, y2 = detection.bbox
-        cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 0, 255), 2)
         cv2.putText(
             annotated,
             f"Person {detection.confidence:.0%}",

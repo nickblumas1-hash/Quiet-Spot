@@ -10,7 +10,7 @@ python app.py
 ```
 
 The app loads pretrained YOLO11n once, opens the default webcam (index `0`), and
-detects people in each frame. Green bounding boxes show each person's confidence.
+detects people in each frame. Red bounding boxes outline people, with confidence labels.
 The preview also displays the current people count and crowd level. Counts are
 computed independently for each frame; they do not track unique visitors or
 accumulate over time.

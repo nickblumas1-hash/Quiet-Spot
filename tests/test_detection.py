@@ -110,7 +110,7 @@ class VisualizationTests(unittest.TestCase):
         frame = np.zeros((100, 100, 3), dtype=np.uint8)
         with patch("utils.visualization.cv2.putText") as text:
             annotated = draw_detections(frame, [PersonDetection((10, 30, 60, 90), 0.85)])
-        np.testing.assert_array_equal(annotated[30, 10], [0, 255, 0])
+        np.testing.assert_array_equal(annotated[30, 10], [0, 0, 255])
         self.assertEqual(text.call_args.args[1], "Person 85%")
         self.assertFalse(frame.any())
 
