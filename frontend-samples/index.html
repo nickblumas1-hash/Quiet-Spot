@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiet Spot</title>
+<meta name="description" content="See how busy every campus building and study area is right now before you walk over.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f4ef; --surface:#fff; --ink:#1b1d1c; --muted:#646a66; --line:#e3e0d8;
+  --accent:#1f5f4a; --accent-ink:#fff;
+  --low:#2e8b57; --low-bg:#e5f3ea; --mid:#b7791f; --mid-bg:#fbf0dc; --high:#c0392b; --high-bg:#fbe5e2;
+  --radius:14px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121413; --surface:#1b1e1c; --ink:#eef0ed; --muted:#9aa19c; --line:#2a2e2b;
+  --accent:#5fbf98; --accent-ink:#0d1a14;
+  --low:#5cc08a; --low-bg:#183025; --mid:#e0a84a; --mid-bg:#33281a; --high:#ef7a6c; --high-bg:#3a1f1c; --shadow:none;
+}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+@media(min-width:768px){.wrap{padding:0 32px}}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:var(--surface);padding:8px 12px;z-index:9}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header{border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:5}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.brand i{width:22px;height:22px;border-radius:50%;background:var(--accent);display:grid;place-items:center}
+.brand i::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent-ink)}
+.right{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.live{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.live b{width:8px;height:8px;border-radius:50%;background:var(--low);animation:pulse 2.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.views-nav{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.views-nav a{padding:8px 12px;border-radius:7px;color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}
+.views-nav a:hover{color:var(--ink)}
+.views-nav a[aria-current]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+.intro{padding:40px 0 24px}
+h1{font-size:clamp(28px,4.5vw,44px);line-height:1.1;letter-spacing:-.02em;font-weight:700;max-width:20ch}
+.intro p{color:var(--muted);margin-top:10px;max-width:56ch}
+
+/* campus overview strip */
+.overview{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-top:28px}
+.ov{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:transform .15s,border-color .15s}
+.ov:hover{transform:translateY(-2px);border-color:var(--ink)}
+.ov[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.ov small{display:block;color:var(--muted);font-size:13px}
+.ov strong{display:block;font-size:16px;line-height:1.25}
+.ov .pct{font-size:22px;margin-top:6px}
+.ov .meter{margin-top:8px}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:28px 0 16px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;transition:transform .15s,border-color .15s}
+.chip:hover{border-color:var(--ink)}.chip:active{transform:scale(.97)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
+
+/* building groups */
+.building{margin-bottom:36px}
+.bhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.bhead h2{font-size:22px;letter-spacing:-.01em}
+.bhead p{color:var(--muted);font-size:14px}
+.grid{display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1040px){.grid{grid-template-columns:repeat(3,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%;transition:transform .18s,border-color .18s}
+.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ink) 25%,var(--line))}
+.card:active{transform:none}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.card h3{font-size:17px;font-weight:600;line-height:1.25}
+.where{color:var(--muted);font-size:14px}
+.badge{flex:none;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.lvl-low .badge,.badge.lvl-low{background:var(--low-bg);color:var(--low)}
+.lvl-mid .badge,.badge.lvl-mid{background:var(--mid-bg);color:var(--mid)}
+.lvl-high .badge,.badge.lvl-high{background:var(--high-bg);color:var(--high)}
+.count{display:flex;align-items:baseline;gap:6px;margin:14px 0 8px}
+.count .n{font-size:28px;line-height:1}
+.count span:last-child{color:var(--muted);font-size:14px}
+.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
+.lvl-low .meter i{background:var(--low)}.lvl-mid .meter i{background:var(--mid)}.lvl-high .meter i{background:var(--high)}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;color:var(--muted)}
+.spark{width:88px;height:26px}
+.spark path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lvl-low .spark path{stroke:var(--low)}.lvl-mid .spark path{stroke:var(--mid)}.lvl-high .spark path{stroke:var(--high)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+
+/* detail drawer */
+dialog{border:none;padding:0;background:var(--surface);color:var(--ink);width:min(520px,100%);max-width:100%;height:100dvh;max-height:100dvh;margin:0 0 0 auto}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog[open]{animation:slide .25s ease}
+@keyframes slide{from{transform:translateX(24px);opacity:0}}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:24px;border-bottom:1px solid var(--line)}
+.dhead h2{font-size:24px;line-height:1.2}
+.close{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
+.dbody{padding:24px;display:grid;gap:24px}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat div{border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat small{color:var(--muted);font-size:12px;display:block}
+.stat b{font-size:19px}
+h4{font-size:15px;font-weight:600;margin-bottom:10px}
+.chart{width:100%;height:130px;display:block}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+.alt{display:grid;gap:8px}
+.alt button{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.alt button:hover{border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#list">Skip to study areas</a>
+<header>
+  <div class="wrap bar">
+    <div class="brand"><i aria-hidden="true"></i>Quiet Spot</div>
+    <div class="right">
+      <div class="live"><b aria-hidden="true"></b><span id="updated">Connecting…</span></div>
+      <nav class="views-nav" aria-label="Switch view"><a href="index.html" aria-current="page">Student view</a><a href="detect.html">Admin</a></nav>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>See how busy every study space is before you walk over.</h1>
+    <p>Counts update every 30 seconds from cameras in each area. Only the number of people leaves the room, never the video.</p>
+    <div class="overview" id="overview" role="group" aria-label="Pick a building"></div>
+  </section>
+
+  <div class="controls">
+    <div class="chips" role="group" aria-label="Filter by crowd level">
+      <button class="chip" data-f="all" aria-pressed="true">All levels</button>
+      <button class="chip" data-f="low" aria-pressed="false">Not busy</button>
+      <button class="chip" data-f="mid" aria-pressed="false">Moderately busy</button>
+      <button class="chip" data-f="high" aria-pressed="false">Very busy</button>
+    </div>
+    <label><span class="sr">Sort areas</span>
+      <select id="sort">
+        <option value="quiet">Quietest first</option>
+        <option value="seats">Most open seats</option>
+        <option value="name">A to Z</option>
+      </select>
+    </label>
+  </div>
+
+  <div id="list"></div>
+</main>
+
+<dialog id="detail" aria-labelledby="dTitle"></dialog>
+
+<script>
+/* ---------- Sample data (replace with the real API later) ----------
+   Shape: buildings → areas. Each area: {id, name, floor, capacity, count, history[]} */
+const CAMPUS = [
+  {id:"weldon", name:"Weldon Library", areas:[
+    {id:"w1", name:"Main floor lounge", floor:"1", capacity:120, base:.82},
+    {id:"w2", name:"Group study tables", floor:"2", capacity:90, base:.9},
+    {id:"w3", name:"Quiet carrels", floor:"3", capacity:80, base:.58},
+    {id:"w4", name:"Silent study", floor:"4", capacity:110, base:.46},
+  ]},
+  {id:"taylor", name:"Taylor Library", areas:[
+    {id:"t1", name:"Main hall", floor:"1", capacity:100, base:.52},
+    {id:"t2", name:"Bookable study rooms", floor:"2", capacity:40, base:.75},
+  ]},
+  {id:"ucc", name:"UCC", areas:[
+    {id:"u1", name:"Atrium seating", floor:"1", capacity:150, base:.7},
+    {id:"u2", name:"Second floor lounge", floor:"2", capacity:60, base:.35},
+  ]},
+  {id:"law", name:"Law Library", areas:[
+    {id:"l1", name:"Reading room", floor:"2", capacity:90, base:.22},
+    {id:"l2", name:"Carrels", floor:"3", capacity:40, base:.3},
+  ]},
+  {id:"music", name:"Music Library", areas:[
+    {id:"m1", name:"Study tables", floor:"2", capacity:50, base:.14},
+  ]},
+];
+
+function tick(){
+  CAMPUS.forEach(b=>b.areas.forEach(a=>{
+    const target=a.base*a.capacity;
+    if(a.count==null){ a.count=Math.round(target); a.history=Array.from({length:24},(_,i)=>Math.max(0,Math.round(target*(.55+.45*Math.sin(i/5))+Math.random()*6))); }
+    a.count=Math.max(0,Math.min(a.capacity,Math.round(a.count+(target-a.count)*.3+(Math.random()-.5)*a.capacity*.08)));
+    a.history=[...a.history.slice(-23),a.count];
+  }));
+}
+
+/* ---------- Crowd level rules ---------- */
+const level=(c,cap)=>{const r=c/cap;return r<.4?{key:"low",label:"Not busy"}:r<.75?{key:"mid",label:"Moderately busy"}:{key:"high",label:"Very busy"};};
+const totals=b=>b.areas.reduce((t,a)=>({count:t.count+a.count,capacity:t.capacity+a.capacity}),{count:0,capacity:0});
+const pct=(c,cap)=>Math.round(c/cap*100);
+function trend(h){const d=h.at(-1)-(h.at(-4)??h.at(-1));return Math.abs(d)<3?"Steady":d>0?"Filling up":"Emptying out";}
+function spark(h){const max=Math.max(...h,1),w=88,ht=26;return `<svg class="spark" viewBox="0 0 ${w} ${ht}" aria-hidden="true"><path d="${h.map((v,i)=>`${i?"L":"M"}${(i/(h.length-1)*w).toFixed(1)},${(ht-2-(v/max)*(ht-4)).toFixed(1)}`).join("")}"/></svg>`;}
+
+/* ---------- State ---------- */
+let building="all", filter="all", sort="quiet";
+const $=s=>document.querySelector(s);
+
+function render(){
+  $("#updated").textContent=`Updated ${new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})} · sample data`;
+
+  // building overview tiles
+  $("#overview").innerHTML=`<button class="ov" data-b="all" aria-pressed="${building==="all"}"><small>Campus</small><strong>All buildings</strong><div class="pct mono">${CAMPUS.reduce((n,b)=>n+b.areas.length,0)} areas</div></button>`+
+    CAMPUS.map(b=>{const t=totals(b),L=level(t.count,t.capacity),p=pct(t.count,t.capacity);
+      return `<button class="ov lvl-${L.key}" data-b="${b.id}" aria-pressed="${building===b.id}" aria-label="${b.name}, ${L.label}, ${p}% full">
+        <small>${L.label}</small><strong>${b.name}</strong><div class="pct mono">${p}%</div><div class="meter"><i style="width:${p}%"></i></div></button>`;}).join("");
+
+  const sorter=sort==="name"?(a,b)=>a.name.localeCompare(b.name)
+    :sort==="seats"?(a,b)=>(b.capacity-b.count)-(a.capacity-a.count)
+    :(a,b)=>a.count/a.capacity-b.count/b.capacity;
+
+  const groups=CAMPUS.filter(b=>building==="all"||b.id===building)
+    .map(b=>({b,areas:b.areas.filter(a=>filter==="all"||level(a.count,a.capacity).key===filter).sort(sorter)}))
+    .filter(g=>g.areas.length);
+  if(sort==="quiet") groups.sort((x,y)=>{const a=totals(x.b),b=totals(y.b);return a.count/a.capacity-b.count/b.capacity;});
+
+  $("#list").innerHTML=groups.length?groups.map(({b,areas})=>{const t=totals(b),L=level(t.count,t.capacity);
+    return `<section class="building" aria-labelledby="h-${b.id}">
+      <div class="bhead"><div><h2 id="h-${b.id}">${b.name}</h2><p>${t.capacity-t.count} open seats across ${b.areas.length} area${b.areas.length>1?"s":""}</p></div>
+      <span class="badge lvl-${L.key}">${L.label} · ${pct(t.count,t.capacity)}%</span></div>
+      <div class="grid">${areas.map(a=>card(b,a)).join("")}</div></section>`;}).join("")
+    :`<p class="empty">No areas match that filter right now.</p>`;
+
+  const d=$("#detail"); if(d.open) showDetail(d.dataset.id);
+}
+
+function card(b,a){
+  const L=level(a.count,a.capacity),p=pct(a.count,a.capacity);
+  return `<button class="card lvl-${L.key}" data-id="${a.id}" aria-label="${b.name}, ${a.name}, ${L.label}, ${a.capacity-a.count} open seats">
+    <div class="top"><div><h3>${a.name}</h3><div class="where">Floor ${a.floor}</div></div><span class="badge">${L.label}</span></div>
+    <div class="count"><span class="n mono">${a.capacity-a.count}</span><span>open of ${a.capacity} seats</span></div>
+    <div class="meter"><i style="width:${p}%"></i></div>
+    <div class="foot"><span>${trend(a.history)}</span>${spark(a.history)}</div></button>`;
+}
+
+function find(id){for(const b of CAMPUS)for(const a of b.areas)if(a.id===id)return{b,a};}
+
+function showDetail(id){
+  const {b,a}=find(id),L=level(a.count,a.capacity),d=$("#detail");d.dataset.id=id;
+  const max=Math.max(...a.history,1),bw=100/a.history.length;
+  const bars=a.history.map((v,i)=>{const h=v/max*120;return `<rect x="${(i*bw+.4).toFixed(2)}" y="${(126-h).toFixed(1)}" width="${(bw-.8).toFixed(2)}" height="${h.toFixed(1)}" rx="1" fill="var(--${level(v,a.capacity).key})"/>`;}).join("");
+  const quieter=CAMPUS.flatMap(x=>x.areas.map(y=>({b:x,a:y}))).filter(x=>x.a.id!==id&&x.a.count/x.a.capacity<a.count/a.capacity)
+    .sort((x,y)=>x.a.count/x.a.capacity-y.a.count/y.a.capacity).slice(0,3);
+  d.innerHTML=`<div class="dhead"><div><div class="where">${b.name} · Floor ${a.floor}</div><h2 id="dTitle">${a.name}</h2></div>
+      <button class="close" aria-label="Close details">×</button></div>
+    <div class="dbody">
+      <div class="stat">
+        <div><small>Crowd level</small><b style="color:var(--${L.key})">${L.label}</b></div>
+        <div><small>People now</small><b class="mono">${a.count}</b></div>
+        <div><small>Open seats</small><b class="mono">${a.capacity-a.count}</b></div>
+      </div>
+      <div><h4>Recent activity</h4><svg class="chart" viewBox="0 0 100 130" preserveAspectRatio="none" role="img" aria-label="Recent occupancy">${bars}</svg>
+        <p class="note">${trend(a.history)} over the last few updates.</p></div>
+      ${quieter.length?`<div><h4>Quieter right now</h4><div class="alt">${quieter.map(x=>{const l=level(x.a.count,x.a.capacity);
+        return `<button data-go="${x.a.id}"><span><strong>${x.a.name}</strong><br><span class="where">${x.b.name} · Floor ${x.a.floor}</span></span><span class="badge lvl-${l.key}">${l.label}</span></button>`;}).join("")}</div></div>`:""}
+    </div>`;
+  d.querySelector(".close").onclick=()=>d.close();
+  d.querySelectorAll("[data-go]").forEach(x=>x.onclick=()=>showDetail(x.dataset.go));
+  if(!d.open) d.showModal();
+}
+
+/* ---------- Events ---------- */
+$("#overview").onclick=e=>{const t=e.target.closest(".ov");if(t){building=t.dataset.b;render();}};
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{filter=c.dataset.f;document.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===c));render();});
+$("#sort").onchange=e=>{sort=e.target.value;render();};
+$("#list").onclick=e=>{const c=e.target.closest(".card");if(c)showDetail(c.dataset.id);};
+$("#detail").onclick=e=>{if(e.target.id==="detail")e.target.close();};
+
+tick();render();setInterval(()=>{tick();render();},8000);
+</script>
+</body>
+</html>
