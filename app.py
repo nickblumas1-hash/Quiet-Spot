@@ -28,25 +28,31 @@ def run_preview(
 ):
     """Detect, count, and classify each frame, releasing resources on every exit."""
     try:
+        # Reuse these objects across frames so model weights load only once.
         classifier = CrowdClassifier(moderate_threshold, high_threshold)
         counter = PeopleCounter()
         detector = PersonDetector(confidence=confidence)
+        # The context manager releases the webcam on normal exits and errors.
         with CameraHandler(camera_index) as camera:
             cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
             while True:
                 frame = camera.read_frame()
+                # Count only the people that pass the detector's confidence filter.
                 people = detector.detect(frame)
                 count = counter.count(people)
                 crowd_level = classifier.classify(count)
+                # Draw on copies so the captured frame remains available for processing.
                 annotated = draw_detections(frame, people)
                 annotated = draw_crowd_status(annotated, count, crowd_level)
                 cv2.imshow(WINDOW_NAME, annotated)
+                # waitKey also processes window events; 27 is the Escape key code.
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), ord("Q"), 27):
                     break
                 if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
                     break
     finally:
+        # Close preview windows even if model loading or frame processing fails.
         cv2.destroyAllWindows()
 
 
@@ -69,6 +75,7 @@ def main(argv=None):
         help=f"Minimum count for High crowd (default: {CROWD_HIGH_THRESHOLD}).",
     )
     args = parser.parse_args(argv)
+    # Reject invalid options before loading weights or opening the webcam.
     if not 0 <= args.confidence <= 1:
         parser.error("--confidence must be between 0 and 1")
     if not 0 < args.moderate_threshold < args.high_threshold:

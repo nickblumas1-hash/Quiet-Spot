@@ -18,6 +18,7 @@ class CameraHandler:
 
     def start(self):
         """Open the camera, raising an actionable error if unavailable."""
+        # Repeated start calls reuse the open connection.
         if self._capture is not None:
             return self
 
@@ -33,6 +34,7 @@ class CameraHandler:
             self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
             self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
         except BaseException:
+            # Startup must release its capture even if interrupted with Ctrl+C.
             self.release()
             raise
         return self
@@ -43,6 +45,7 @@ class CameraHandler:
             raise RuntimeError("Camera is not started. Call start() before reading frames.")
 
         success, frame = self._capture.read()
+        # Some camera backends report success but still return an empty image.
         if not success or frame is None or frame.size == 0:
             raise RuntimeError(
                 f"Cannot read a frame from camera {self.camera_index}. "
@@ -53,6 +56,7 @@ class CameraHandler:
     def release(self):
         """Release the webcam; safe to call after failed startup or repeated cleanup."""
         capture = self._capture
+        # Clear ownership first so subsequent release calls are harmless.
         self._capture = None
         if capture is not None:
             capture.release()

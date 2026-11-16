@@ -11,6 +11,7 @@ class CrowdClassifier:
         moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
         high_threshold: int = CROWD_HIGH_THRESHOLD,
     ):
+        # Exact integer checks also reject booleans, which Python treats as integers.
         if (
             type(moderate_threshold) is not int
             or type(high_threshold) is not int
@@ -24,6 +25,7 @@ class CrowdClassifier:
         """Return Low, Moderate, or High for a non-negative person count."""
         if type(count) is not int or count < 0:
             raise ValueError("Person count must be a non-negative integer.")
+        # Check High first because high counts also exceed the Moderate threshold.
         if count >= self.high_threshold:
             return "High"
         if count >= self.moderate_threshold:

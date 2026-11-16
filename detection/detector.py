@@ -7,6 +7,8 @@ from config.settings import CONFIDENCE_THRESHOLD, MODEL_PATH, PERSON_CLASS_ID
 
 @dataclass(frozen=True)
 class PersonDetection:
+    """One person's pixel bounds and model confidence, independent of YOLO tensors."""
+
     bbox: tuple[int, int, int, int]  # x1, y1, x2, y2 in frame pixels
     confidence: float
 
@@ -47,6 +49,7 @@ class PersonDetector:
     def detect(self, frame) -> list[PersonDetection]:
         """Detect people in one frame; an empty list means no confident people."""
         try:
+            # Filter at inference time so unrelated object classes are excluded.
             results = self._model.predict(
                 source=frame,
                 classes=[PERSON_CLASS_ID],
@@ -57,12 +60,15 @@ class PersonDetector:
             for result in results:
                 if result.boxes is None:
                     continue
+                # Move results to CPU before converting tensor values to Python lists.
                 boxes = result.boxes.cpu()
                 for bbox, score, class_id in zip(
                     boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist()
                 ):
+                    # Enforce the public filtering contract when reading model output.
                     if int(class_id) == PERSON_CLASS_ID and score >= self.confidence:
                         people.append(PersonDetection(
+                            # OpenCV drawing functions expect integer pixel coordinates.
                             bbox=tuple(round(value) for value in bbox),
                             confidence=float(score),
                         ))

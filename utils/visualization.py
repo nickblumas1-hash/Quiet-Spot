@@ -8,7 +8,9 @@ def draw_detections(frame, detections):
     annotated = frame.copy()
     for detection in detections:
         x1, y1, x2, y2 = detection.bbox
+        # OpenCV colors use BGR order, so (0, 0, 255) draws a red outline.
         cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 0, 255), 2)
+        # Show confidence as a percentage; keep the label baseline inside the top edge.
         cv2.putText(
             annotated,
             f"Person {detection.confidence:.0%}",
@@ -25,6 +27,7 @@ def draw_detections(frame, detections):
 def draw_crowd_status(frame, count: int, crowd_level: str):
     """Return a copy with the current frame's people count and crowd level."""
     annotated = frame.copy()
+    # Keep the summary at a fixed position so it remains visible with no detections.
     cv2.putText(
         annotated,
         f"People: {count} | Crowd: {crowd_level}",
