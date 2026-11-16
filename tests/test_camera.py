@@ -1,7 +1,7 @@
 """Exercise camera ownership and preview exits without accessing real hardware."""
 
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 import cv2
 import numpy as np
@@ -75,8 +75,8 @@ class PreviewTests(unittest.TestCase):
         self.camera = Mock()
         self.detector = patch("app.PersonDetector").start()
         self.detector.return_value.detect.return_value = []
-        self.draw = patch("app.draw_detections").start()
-        self.status = patch("app.draw_crowd_status").start()
+        self.draw = patch("ui.dashboard.draw_detections").start()
+        self.status = patch("ui.dashboard.draw_crowd_status").start()
         self.handler = patch("app.CameraHandler").start()
         self.handler.return_value.__enter__.return_value = self.camera
         self.named_window = patch("app.cv2.namedWindow").start()
@@ -102,7 +102,7 @@ class PreviewTests(unittest.TestCase):
         self.draw.assert_called_with(
             self.camera.read_frame.return_value, self.detector.return_value.detect.return_value
         )
-        self.status.assert_called_with(self.draw.return_value, 0, "Low")
+        self.status.assert_called_with(self.draw.return_value, 0, "Low", fps=ANY)
         self.show.assert_called_with(app.WINDOW_NAME, self.status.return_value)
         self.assert_cleaned_up()
 
@@ -122,7 +122,7 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(app.main([
                 "--moderate-threshold", "2", "--high-threshold", "3",
             ]), 0)
-        self.status.assert_called_once_with(self.draw.return_value, 3, "High")
+        self.status.assert_called_once_with(self.draw.return_value, 3, "High", fps=ANY)
         self.assert_cleaned_up()
 
     def test_invalid_crowd_thresholds_do_not_load_model_or_open_camera(self):
@@ -193,6 +193,12 @@ class PreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "unavailable"):
             app.run_preview()
         self.destroy.assert_called_once()
+
+    def test_window_start_error_releases_camera_and_windows(self):
+        self.named_window.side_effect = cv2.error("window unavailable")
+        with self.assertRaises(cv2.error):
+            app.run_preview()
+        self.assert_cleaned_up()
 
     def test_main_reports_camera_error_and_nonzero_status(self):
         self.camera.read_frame.side_effect = RuntimeError("disconnected")

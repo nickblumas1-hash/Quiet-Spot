@@ -49,7 +49,10 @@ python app.py
 
 The app loads pretrained YOLO11n once, opens the default webcam (index `0`), and
 detects people in each frame. Red bounding boxes outline people, with confidence labels.
-The preview also displays the current people count and crowd level. Counts are
+The OpenCV dashboard also displays the current people count, crowd level, and
+FPS averaged over the latest 30 frames. FPS measures the preview loop throughput,
+including capture and detection, rather than the webcam's advertised frame rate.
+Model loading and camera startup are excluded. Counts are
 computed independently for each frame; they do not track unique visitors or
 accumulate over time.
 Only people with confidence of at least `0.5` are displayed; other object classes
@@ -146,10 +149,22 @@ python app.py
 - [x] Implement `CrowdClassifier` class
 - [x] Create configurable crowd thresholds
 
+## Phase 5 - User interface
+
+Days 4-5 · 4/4 complete
+
+- [x] Create `Dashboard` class
+- [x] Display annotated live footage
+- [x] Show people count and crowd level
+- [x] Display FPS
+
+The local dashboard is implemented in `ui/dashboard.py` and starts with
+`python app.py`. Press **Q**, **Escape**, or close the window to exit.
+
 ## Tests
 
-Run automated filtering, counting, classification, annotation, camera lifecycle, and preview checks without
-a webcam or model download:
+Run automated filtering, counting, classification, annotation, camera lifecycle,
+dashboard FPS, and preview checks without a webcam or model download:
 
 ```powershell
 python -m unittest discover -s tests -v

@@ -24,8 +24,8 @@ def draw_detections(frame, detections):
     return annotated
 
 
-def draw_crowd_status(frame, count: int, crowd_level: str):
-    """Return a copy with the current frame's people count and crowd level."""
+def draw_crowd_status(frame, count: int, crowd_level: str, fps: float | None = None):
+    """Return a copy with people count, crowd level, and optional measured FPS."""
     annotated = frame.copy()
     # Keep the summary at a fixed position so it remains visible with no detections.
     cv2.putText(
@@ -38,4 +38,15 @@ def draw_crowd_status(frame, count: int, crowd_level: str):
         2,
         cv2.LINE_AA,
     )
+    if fps is not None:
+        cv2.putText(
+            annotated,
+            f"FPS: {fps:.1f}",
+            (10, 60),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
     return annotated

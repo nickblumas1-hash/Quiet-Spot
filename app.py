@@ -14,10 +14,10 @@ from config.settings import (
 from detection.classifier import CrowdClassifier
 from detection.counter import PeopleCounter
 from detection.detector import PersonDetector
-from utils.visualization import draw_crowd_status, draw_detections
+from ui.dashboard import Dashboard
 
 
-WINDOW_NAME = "Xcelerate - Person detection (Q or Esc to quit)"
+WINDOW_NAME = "Xcelerate - Dashboard (Q or Esc to quit)"
 
 
 def run_preview(
@@ -27,6 +27,7 @@ def run_preview(
     high_threshold: int = CROWD_HIGH_THRESHOLD,
 ):
     """Detect, count, and classify each frame, releasing resources on every exit."""
+    dashboard = Dashboard(WINDOW_NAME)
     try:
         # Reuse these objects across frames so model weights load only once.
         classifier = CrowdClassifier(moderate_threshold, high_threshold)
@@ -34,26 +35,18 @@ def run_preview(
         detector = PersonDetector(confidence=confidence)
         # The context manager releases the webcam on normal exits and errors.
         with CameraHandler(camera_index) as camera:
-            cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+            dashboard.start()
             while True:
                 frame = camera.read_frame()
                 # Count only the people that pass the detector's confidence filter.
                 people = detector.detect(frame)
                 count = counter.count(people)
                 crowd_level = classifier.classify(count)
-                # Draw on copies so the captured frame remains available for processing.
-                annotated = draw_detections(frame, people)
-                annotated = draw_crowd_status(annotated, count, crowd_level)
-                cv2.imshow(WINDOW_NAME, annotated)
-                # waitKey also processes window events; 27 is the Escape key code.
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), ord("Q"), 27):
-                    break
-                if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
+                if not dashboard.show(frame, people, count, crowd_level):
                     break
     finally:
         # Close preview windows even if model loading or frame processing fails.
-        cv2.destroyAllWindows()
+        dashboard.close()
 
 
 def main(argv=None):
