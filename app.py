@@ -30,9 +30,10 @@ from utils import frame_buffer
 from utils.publisher import CountPublisher, fetch_areas, start_backend_in_background
 from utils.tunnel import QuickTunnel
 from utils.visualization import draw_crowd_status, draw_detections
+from ui.dashboard import Dashboard
 
 
-WINDOW_NAME = "Xcelerate - Person detection (Q or Esc to quit)"
+WINDOW_NAME = "Xcelerate - Dashboard (Q or Esc to quit)"
 STREAM_MAX_WIDTH = 960  # Downscale streamed frames so the admin page stays smooth.
 STREAM_JPEG_QUALITY = 80
 
@@ -69,6 +70,7 @@ def run_preview(
     area_id: str | None = None,
 ):
     """Detect, count, and classify each frame, releasing resources on every exit."""
+    dashboard = Dashboard(WINDOW_NAME) if show_window else None
     try:
         # Reuse these objects across frames so model weights load only once.
         classifier = CrowdClassifier(moderate_threshold, high_threshold)
@@ -80,8 +82,8 @@ def run_preview(
             publisher.start()
         # The context manager releases the webcam on normal exits and errors.
         with CameraHandler(camera_index) as camera:
-            if show_window:
-                cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+            if dashboard is not None:
+                dashboard.start()
             fps, last_frame_at = 0.0, time.monotonic()
             while True:
                 frame = camera.read_frame()
@@ -97,19 +99,19 @@ def run_preview(
                     avg_confidence = sum(person.confidence for person in people) / len(people)
                 if publisher is not None:
                     publisher.update(steady_count, avg_confidence)
-                # Draw on copies so the captured frame remains available for processing.
-                annotated = draw_detections(frame, people)
-                annotated = draw_crowd_status(annotated, count, crowd_level)
-                if publisher is not None:
-                    annotated = draw_publish_status(
-                        annotated, publisher.status, publisher.last_error is None
-                    )
-                # Exponential moving average keeps the FPS readout steady.
+                # Exponential moving average keeps the streamed FPS readout steady.
                 now = time.monotonic()
                 instant_fps = 1 / max(now - last_frame_at, 1e-6)
                 fps = instant_fps if fps == 0 else 0.9 * fps + 0.1 * instant_fps
                 last_frame_at = now
+                # Show whether counts are reaching the backend (window and admin video).
+                shown = frame
+                if publisher is not None:
+                    shown = draw_publish_status(
+                        frame.copy(), publisher.status, publisher.last_error is None
+                    )
                 if stream is not None:
+                    annotated = draw_crowd_status(draw_detections(shown, people), count, crowd_level)
                     jpeg = encode_for_stream(annotated)
                     if jpeg is not None:
                         stream.publish(jpeg, {
@@ -121,20 +123,17 @@ def run_preview(
                             "fps": round(fps, 1),
                             "model": "YOLO11n",
                         })
-                if not show_window:
+                if dashboard is None:
                     continue  # Headless: stop with Ctrl+C in the terminal.
-                cv2.imshow(WINDOW_NAME, annotated)
-                # waitKey also processes window events; 27 is the Escape key code.
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), ord("Q"), 27):
-                    break
-                if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
+                # Jacob's dashboard draws the boxes, count and measured FPS in the window.
+                if not dashboard.show(shown, people, count, crowd_level):
                     break
     finally:
         if publisher is not None:
             publisher.stop()
         # Close preview windows even if model loading or frame processing fails.
-        cv2.destroyAllWindows()
+        if dashboard is not None:
+            dashboard.close()
 
 
 def main(argv=None):
