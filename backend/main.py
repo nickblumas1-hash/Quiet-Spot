@@ -24,9 +24,11 @@ from .simulate import SLOT_MIN, synthetic_count
 
 try:
     # Filled by app.py's YOLO loop when it runs this backend with --serve.
+    from utils import frame_buffer as _frames
     from utils.frame_buffer import latest as camera_frames
 except ImportError:  # Backend started from somewhere utils/ isn't importable.
     camera_frames = None
+    _frames = None
 
 try:
     from utils import tunnel  # Holds the public link when app.py runs with --public.
@@ -60,6 +62,16 @@ _ADMIN_ONLY_PATHS = {
 }
 
 
+# On a public host (Render), only the camera laptop may post counts: it sends this
+# shared secret in an X-QS-Key header. Unset (the laptop's own backend) = no check.
+CAMERA_KEY = os.environ.get("QS_CAMERA_KEY") or None
+_READINGS_PATH = re.compile(r"^/api/areas/[\w-]+/readings$")
+
+
+def has_camera_key(request: Request) -> bool:
+    return CAMERA_KEY is not None and request.headers.get("x-qs-key") == CAMERA_KEY
+
+
 def is_public_request(request: Request) -> bool:
     return any(header in request.headers for header in _TUNNEL_HEADERS)
 
@@ -68,7 +80,8 @@ def is_public_request(request: Request) -> bool:
 async def keep_admin_private(request: Request, call_next):
     if is_public_request(request):
         path = request.url.path.lower().rstrip("/") or "/"  # Windows file names ignore case
-        if request.method not in ("GET", "HEAD") or path in _ADMIN_ONLY_PATHS:
+        camera_post = request.method == "POST" and _READINGS_PATH.match(path) and has_camera_key(request)
+        if (request.method not in ("GET", "HEAD") and not camera_post) or path in _ADMIN_ONLY_PATHS:
             return JSONResponse(
                 {"detail": "The admin view is only available on the camera laptop."}, status_code=403
             )
@@ -229,18 +242,21 @@ def area_state(conn, area_id: str, now: int) -> dict:
 
 
 def typical_by_hour(conn, area_id: str, now: int) -> list:
-    """Average count per local hour for the same weekday over the stored week."""
+    """Average count per local hour for the same weekday over the stored weeks."""
     today = datetime.fromtimestamp(now, TZ).weekday()
-    rows = conn.execute(
-        "SELECT ts, count FROM readings WHERE area_id=? AND source='sim' AND ts>?",
-        (area_id, now - SEED_DAYS * 86400),
-    ).fetchall()
-    per_hour = {h: [] for h in range(24)}
-    for r in rows:
-        dt = datetime.fromtimestamp(r["ts"], TZ)
-        if dt.weekday() == today:
-            per_hour[dt.hour].append(r["count"])
-    return [round(mean(v)) if v else None for _, v in sorted(per_hour.items())]
+    def compute():
+        rows = conn.execute(
+            "SELECT ts, count FROM readings WHERE area_id=? AND source='sim' AND ts>?",
+            (area_id, now - SEED_DAYS * 86400),
+        ).fetchall()
+        per_hour = {h: [] for h in range(24)}
+        for r in rows:
+            dt = datetime.fromtimestamp(r["ts"], TZ)
+            if dt.weekday() == today:
+                per_hour[dt.hour].append(r["count"])
+        return [round(mean(v)) if v else None for _, v in sorted(per_hour.items())]
+    # Cached: the typical day only changes when the weekday does.
+    return _cached(("typical", area_id, today), now, compute)
 
 
 def quietest_later(conn, area_id: str, now: int):
@@ -309,8 +325,67 @@ def get_area(area_id: str):
     return state
 
 
+FORECAST_HOURS = range(7, 24)  # 7 AM to 11 PM
+
+
+def _hour_label(h: int) -> str:
+    return f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}"
+
+
+def building_today(conn, building: dict, now: int) -> dict:
+    """Busyness per hour for a building today: what happened so far, typical for the rest."""
+    dt = datetime.fromtimestamp(now, TZ)
+    day_start = int(dt.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    hours = []
+    for h in FORECAST_HOURS:
+        when = "past" if h < dt.hour else "now" if h == dt.hour else "future"
+        scores = []
+        for area in building["areas"]:
+            aid = area["id"]
+            if when == "now":
+                scores.append(area_state(conn, aid, now)["busyness"])
+                continue
+            if when == "past":
+                start = day_start + h * 3600
+                row = conn.execute(
+                    "SELECT AVG(count) FROM readings WHERE area_id=? AND ts>=? AND ts<?",
+                    (aid, start, start + 3600),
+                ).fetchone()[0]
+                count = row
+            else:
+                count = typical_by_hour(conn, aid, now)[h]
+            scores.append(None if count is None else busyness(conn, aid, round(count), now))
+        known = [x for x in scores if x is not None]
+        avg = round(mean(known)) if known else None
+        hours.append({"hour": h, "label": _hour_label(h), "when": when,
+                      "busyness": avg, "level": level(avg)})
+    later = [x for x in hours if x["when"] == "future" and x["busyness"] is not None]
+    hint = None
+    if later:
+        quiet = next((x for x in later if x["busyness"] < 40), None)
+        if quiet:
+            hint = f"Usually quiet from {quiet['label'].lower()}"
+        else:
+            best = min(later, key=lambda x: x["busyness"])
+            hint = f"Usually quietest later at {best['label'].lower()} ({best['busyness']}% busy)"
+    return {"id": building["id"], "name": building["name"], "hours": hours, "hint": hint}
+
+
+@app.get("/api/buildings/{building_id}/today")
+def get_building_today(building_id: str):
+    building = next((b for b in CAMPUS if b["id"] == building_id), None)
+    if building is None:
+        raise HTTPException(404, "Unknown building")
+    now = int(time.time())
+    with db.connect() as conn:
+        fill_sim(conn, now)
+        return building_today(conn, building, now)
+
+
 @app.post("/api/areas/{area_id}/readings", status_code=201)
-def post_reading(area_id: str, reading: Reading):
+def post_reading(area_id: str, reading: Reading, request: Request):
+    if CAMERA_KEY is not None and not has_camera_key(request):
+        raise HTTPException(403, "Wrong or missing camera key")
     if area_id not in AREAS:
         raise HTTPException(404, "Unknown area")
     with db.connect() as conn:
@@ -321,12 +396,20 @@ def post_reading(area_id: str, reading: Reading):
     return {"ok": True, "area_id": area_id, "count": reading.count}
 
 
+def _feed(name: str):
+    return _frames.for_feed(name) if _frames is not None else None
+
+
 @app.get("/api/camera")
-def camera_status():
+def camera_status(feed: str = "1"):
     """Live YOLO stats for the admin page: count, confidence, crowd level, area, fps."""
-    if camera_frames is None:
-        return {"active": False}
-    stats = camera_frames.snapshot()
+    buffer = _feed(feed)
+    if buffer is None:
+        return {"active": False, "feeds": []}
+    stats = buffer.snapshot()
+    stats["feed"] = feed
+    # Which feeds are running, so the admin page can offer a Demo 1 / Demo 2 switch.
+    stats["feeds"] = [name for name, b in _frames.feeds.items() if b.is_active()]
     area_id = stats.get("area_id")
     if stats["active"] and area_id in AREAS:
         # Same busyness scale the student page shows, so both views agree.
@@ -357,15 +440,16 @@ def share_link():
 
 
 @app.get("/api/stream")
-def camera_stream():
+def camera_stream(feed: str = "1"):
     """YOLO's annotated video as an MJPEG stream (an <img> tag can show it directly)."""
-    if camera_frames is None or not camera_frames.is_active():
-        raise HTTPException(503, "No YOLO camera running. Start one with: python app.py --serve --area w2")
+    buffer = _feed(feed)
+    if buffer is None or not buffer.is_active():
+        raise HTTPException(503, "No YOLO camera running. Start one with: python app.py --serve --area test")
 
     def frames():
         seq = 0
         while True:
-            item = camera_frames.wait_for_frame(seq, timeout=5)
+            item = buffer.wait_for_frame(seq, timeout=5)
             if item is None:
                 return  # Camera stopped; end the stream so the page can fall back.
             seq, jpeg = item
@@ -420,6 +504,10 @@ def _serve_page(name: str, request: Request) -> HTMLResponse:
         if f'src="{hook}' not in html:
             i = html.rfind("</body>")
             html = html[:i] + tag + "\n" + html[i:] if i != -1 else html + tag
+    if name == "detect.html":
+        # Same labels as the user page's switch from the very first paint.
+        html = html.replace(">Student view</a>", ">User view</a>", 1)
+        html = html.replace(">Admin · Camera monitor</a>", ">Admin</a>", 1)
     if name == "detect.html" and camera_frames is not None and camera_frames.is_active():
         # YOLO is running: send the admin page already in YOLO mode (video, status, hidden
         # browser-camera controls) so switching pages never flashes the old state first.

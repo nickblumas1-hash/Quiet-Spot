@@ -38,7 +38,7 @@
     document.head.appendChild(link);
   }
 
-  // Header: toggle on the right like the student page; "Student view" goes to the new page.
+  // Header: toggle on the right like the student page; "User view" goes to the map page.
   (function alignHeader() {
     const bar = $("header .bar");
     const nav = bar?.querySelector(".views-nav");
@@ -51,7 +51,7 @@
     if (nav) {
       right.append(nav);
       const studentLink = nav.querySelector('a[href="index.html"]');
-      if (studentLink) studentLink.setAttribute("href", "/");
+      if (studentLink) { studentLink.setAttribute("href", "/"); studentLink.textContent = "User view"; }
       const adminLink = nav.querySelector('a[href="detect.html"]');
       if (adminLink) adminLink.textContent = "Admin";
     }
@@ -146,17 +146,50 @@
   const levelEl = $("#level");
   const capLabel = $("#capLabel");
   let yoloImg = null;
+  let feed = store.get("qs-feed") || "1";   // which camera the video panel shows (Demo 1 / Demo 2)
+  let feedBar = null;
+  const streamUrl = () => `${API}/api/stream?feed=${feed}&t=${Date.now()}`;
+
+  // Demo 1 / Demo 2 switch above the video, shown only while more than one feed runs.
+  function renderFeeds(s) {
+    const feeds = (s.feeds || []).slice().sort();
+    if (feeds.length < 2) { feedBar?.remove(); feedBar = null; return; }
+    if (!feedBar) {
+      feedBar = document.createElement("div");
+      feedBar.className = "qs-feeds";
+      feedBar.setAttribute("role", "group");
+      feedBar.setAttribute("aria-label", "Camera feed");
+      const view = stage?.closest(".view") || stage;
+      view?.parentElement?.insertBefore(feedBar, view);
+    }
+    const key = feeds.join(",");
+    if (feedBar.dataset.key !== key) {
+      feedBar.dataset.key = key;
+      feedBar.innerHTML = feeds.map(f => `<button type="button" data-feed="${f}">Demo ${f}<span>${f === "1" ? "Camera" : "Video"}</span></button>`).join("");
+      feedBar.querySelectorAll("button").forEach(b => b.onclick = () => switchFeed(b.dataset.feed));
+    }
+    feedBar.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.feed === feed)));
+  }
+
+  function switchFeed(next) {
+    if (next === feed) return;
+    feed = next;
+    store.set("qs-feed", feed, true);
+    if (yoloImg) yoloImg.src = streamUrl();
+    pollYolo();
+  }
 
   function enterYolo(s) {
     yolo = true;
     document.body.classList.add("qs-yolo");
     try { if (typeof stopAll === "function") stopAll(); } catch (e) {}  // free the browser camera
     yoloImg = yoloImg || document.getElementById("qs-yolo");  // the server may have sent it already
+    if (yoloImg && feed !== "1" && !yoloImg.src.includes(`feed=${feed}`)) yoloImg.src = streamUrl();
     if (!yoloImg) {
       yoloImg = document.createElement("img");
       yoloImg.id = "qs-yolo";
       yoloImg.alt = "YOLO11n live view with a box around each detected person";
-      yoloImg.src = `${API}/api/stream?t=${Date.now()}`;
+      yoloImg.src = streamUrl();
       stage?.appendChild(yoloImg);
     }
     if (canvas) canvas.style.visibility = "hidden";
@@ -207,8 +240,17 @@
 
   async function pollYolo() {
     try {
-      const r = await fetch(`${API}/api/camera`, {cache: "no-store"});
-      const s = r.ok ? await r.json() : {active: false};
+      let r = await fetch(`${API}/api/camera?feed=${feed}`, {cache: "no-store"});
+      let s = r.ok ? await r.json() : {active: false};
+      // The chosen feed stopped but another is running: show that one instead.
+      if (!s.active && (s.feeds || []).length) {
+        feed = s.feeds[0];
+        store.set("qs-feed", feed, true);
+        if (yoloImg) yoloImg.src = streamUrl();
+        r = await fetch(`${API}/api/camera?feed=${feed}`, {cache: "no-store"});
+        s = r.ok ? await r.json() : {active: false};
+      }
+      renderFeeds(s);
       if (s.active && !yolo) enterYolo(s);
       else if (!s.active && yolo) exitYolo();
       else if (yolo) applyYolo(s);

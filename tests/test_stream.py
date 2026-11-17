@@ -67,10 +67,14 @@ class StreamEndpointTests(unittest.TestCase):
 
     def setUp(self):
         # Fresh shared buffer state for each test.
-        self.frames.__init__()
+        from utils import frame_buffer
+        for buffer in frame_buffer.feeds.values():
+            buffer.__init__()
 
     def test_camera_status_is_inactive_without_yolo(self):
-        self.assertEqual(self.client.get("/api/camera").json(), {"active": False})
+        status = self.client.get("/api/camera").json()
+        self.assertFalse(status["active"])
+        self.assertEqual(status["feeds"], [])
 
     def test_stream_refuses_when_no_camera_is_running(self):
         response = self.client.get("/api/stream")
@@ -85,6 +89,16 @@ class StreamEndpointTests(unittest.TestCase):
         # Same busyness scale the student page shows.
         self.assertEqual(status["area"]["building"], "Weldon Library")
         self.assertIn(status["area"]["level"]["label"], ("Quiet", "Moderate", "Busy"))
+
+    def test_demo2_is_a_separate_feed(self):
+        from utils import frame_buffer
+        frame_buffer.for_feed("2").publish(FAKE_JPEG, {"count": 7, "area_id": "test2"})
+        self.assertFalse(self.client.get("/api/camera").json()["active"])  # Demo 1 is off
+        demo2 = self.client.get("/api/camera?feed=2").json()
+        self.assertTrue(demo2["active"])
+        self.assertEqual(demo2["feeds"], ["2"])
+        self.assertEqual(demo2["area"]["name"], "Demo 2")
+        self.assertEqual(self.client.get("/api/stream").status_code, 503)
 
     def test_pages_load_the_newest_hook_script(self):
         import re

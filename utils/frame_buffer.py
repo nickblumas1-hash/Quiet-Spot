@@ -48,5 +48,11 @@ class FrameBuffer:
         return stats
 
 
-# One shared buffer per process: app.py writes it, backend/main.py reads it.
-latest = FrameBuffer()
+# One buffer per camera feed: app.py writes them, backend/main.py reads them.
+# Feed "1" is the main camera (webcam or --video); feed "2" is the --demo2 clip.
+feeds = {"1": FrameBuffer(), "2": FrameBuffer()}
+latest = feeds["1"]  # kept for older callers
+
+
+def for_feed(name: str) -> FrameBuffer | None:
+    return feeds.get(str(name))

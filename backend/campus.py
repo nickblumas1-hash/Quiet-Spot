@@ -13,35 +13,62 @@ capacity is the head count treated as "busy" until it has history of its own.
 
 CAMPUS = [
     {"id": "ssc", "name": "Social Science Centre", "areas": [
-        {"id": "s1", "name": "Main floor seating", "floor": "1", "capacity": 110, "base": .78},
-        {"id": "s2", "name": "Study tables", "floor": "2", "capacity": 70, "base": .55},
-    ]},
-    {"id": "weldon", "name": "Weldon Library", "areas": [
-        {"id": "w1", "name": "Main floor lounge", "floor": "1", "capacity": 120, "base": .82},
-        {"id": "w2", "name": "Group study tables", "floor": "2", "capacity": 90, "base": .9},
-        {"id": "w3", "name": "Quiet carrels", "floor": "3", "capacity": 80, "base": .58},
-        {"id": "w4", "name": "Silent study", "floor": "4", "capacity": 110, "base": .46},
+        {"id": "s0", "name": "Basement", "floor": "", "capacity": 60, "base": .5},
+        {"id": "s1", "name": "Floor 1", "floor": "", "capacity": 110, "base": .78},
+        {"id": "s2", "name": "Floor 2", "floor": "", "capacity": 70, "base": .55},
     ]},
     {"id": "taylor", "name": "Taylor Library", "areas": [
-        {"id": "t1", "name": "Main hall", "floor": "1", "capacity": 100, "base": .52},
-        {"id": "t2", "name": "Bookable study rooms", "floor": "2", "capacity": 40, "base": .75},
+        {"id": "t1", "name": "Whole library", "floor": "", "capacity": 140, "base": .6},
+    ]},
+    {"id": "ncb", "name": "North Campus Building", "areas": [
+        {"id": "n1", "name": "Whole building", "floor": "", "capacity": 80, "base": .45},
+    ]},
+    {"id": "uc", "name": "University College", "areas": [
+        {"id": "c1", "name": "Floor 1", "floor": "", "capacity": 70, "base": .6},
+        {"id": "c2", "name": "Floor 2", "floor": "", "capacity": 50, "base": .5},
+        {"id": "c3", "name": "Floor 3", "floor": "", "capacity": 40, "base": .4},
+        {"id": "c4", "name": "Floor 4", "floor": "", "capacity": 30, "base": .3},
     ]},
     {"id": "ucc", "name": "UCC", "areas": [
-        {"id": "u1", "name": "Atrium seating", "floor": "1", "capacity": 150, "base": .7},
-        {"id": "u2", "name": "Second floor lounge", "floor": "2", "capacity": 60, "base": .35},
+        {"id": "u1", "name": "Floor 1", "floor": "", "capacity": 150, "base": .7},
+        {"id": "u2", "name": "Floor 2", "floor": "", "capacity": 60, "base": .35},
     ]},
-    {"id": "law", "name": "Law Library", "areas": [
-        {"id": "l1", "name": "Reading room", "floor": "2", "capacity": 90, "base": .22},
-        {"id": "l2", "name": "Carrels", "floor": "3", "capacity": 40, "base": .3},
+    {"id": "weldon", "name": "Weldon Library", "areas": [
+        {"id": "w1", "name": "Floor 1", "floor": "", "capacity": 120, "base": .82},
+        {"id": "wm", "name": "Mezzanine", "floor": "", "capacity": 50, "base": .65},
+        {"id": "w2", "name": "Floor 2", "floor": "", "capacity": 90, "base": .9},
+        {"id": "w3", "name": "Floor 3", "floor": "", "capacity": 80, "base": .58},
+        {"id": "w4", "name": "Floor 4", "floor": "", "capacity": 110, "base": .46},
+    ]},
+    {"id": "entre", "name": "Entrepreneurship Building", "areas": [
+        {"id": "en", "name": "Whole building", "floor": "", "capacity": 60, "base": .45},
+    ]},
+    {"id": "somerville", "name": "Somerville House", "areas": [
+        {"id": "h1", "name": "Whole building", "floor": "", "capacity": 60, "base": .5},
+    ]},
+    {"id": "thames", "name": "Thames Hall", "areas": [
+        {"id": "th", "name": "Whole building", "floor": "", "capacity": 50, "base": .35},
     ]},
     {"id": "music", "name": "Music Library", "areas": [
-        {"id": "m1", "name": "Study tables", "floor": "2", "capacity": 50, "base": .14},
+        {"id": "m1", "name": "Floor 1", "floor": "", "capacity": 50, "base": .14},
+    ]},
+    {"id": "law", "name": "Law Library", "areas": [
+        {"id": "l1", "name": "Whole library", "floor": "", "capacity": 120, "base": .25},
+    ]},
+    {"id": "seb", "name": "Spencer Engineering Building (SEB)", "areas": [
+        {"id": "e1", "name": "Whole building", "floor": "", "capacity": 90, "base": .6},
+    ]},
+    {"id": "aceb", "name": "Amit Chakma Engineering Building (ACEB)", "areas": [
+        {"id": "a1", "name": "Floor 1", "floor": "", "capacity": 80, "base": .7},
+        {"id": "a2", "name": "Floor 2", "floor": "", "capacity": 60, "base": .55},
+        {"id": "a3", "name": "Floor 3", "floor": "", "capacity": 50, "base": .45},
+        {"id": "a4", "name": "Floor 4", "floor": "", "capacity": 40, "base": .35},
     ]},
     {"id": "test", "name": "Test camera", "areas": [
-        {"id": "test", "name": "Demo room", "floor": "", "capacity": 8, "base": 0, "kind": "test"},
+        {"id": "test", "name": "Demo 1", "floor": "", "capacity": 8, "base": 0, "kind": "test"},
+        {"id": "test2", "name": "Demo 2", "floor": "", "capacity": 14, "base": 0, "kind": "test"},
     ]},
 ]
-
 
 def is_test(area: dict) -> bool:
     return area.get("kind") == "test"

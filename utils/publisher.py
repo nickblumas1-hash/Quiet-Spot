@@ -31,7 +31,7 @@ class CountPublisher:
     """
 
     def __init__(self, area_id: str, api_url: str = API_URL,
-                 interval: float = PUBLISH_INTERVAL_S, timeout: float = 2.0):
+                 interval: float = PUBLISH_INTERVAL_S, timeout: float = 2.0, api_key: str | None = None):
         if not area_id:
             raise ValueError("An area id is required to publish counts.")
         if interval <= 0:
@@ -40,6 +40,7 @@ class CountPublisher:
         self.url = f"{api_url.rstrip('/')}/api/areas/{area_id}/readings"
         self.interval = interval
         self.timeout = timeout
+        self.api_key = api_key  # sent as X-QS-Key when posting to a public host like Render
         self._lock = threading.Lock()
         self._latest = None  # (count, avg_confidence) waiting to be sent
         self._stop = threading.Event()
@@ -65,7 +66,7 @@ class CountPublisher:
             body["avg_conf"] = round(min(1.0, max(0.0, avg_confidence)), 3)
         request = urllib.request.Request(
             self.url, data=json.dumps(body).encode(), method="POST",
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **({"X-QS-Key": self.api_key} if self.api_key else {})},
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
@@ -131,3 +132,37 @@ def start_backend_in_background(host: str = "127.0.0.1", port: int = 8000):
     if not server.started:
         raise RuntimeError(f"Backend failed to start on {host}:{port} (is the port already in use?).")
     return server
+
+
+class PublisherGroup:
+    """Send the same counts to several backends (the laptop's own and a cloud copy).
+
+    Looks like one CountPublisher to the camera loop; the overlay shows the first
+    (local) publisher's status.
+    """
+
+    def __init__(self, publishers):
+        if not publishers:
+            raise ValueError("PublisherGroup needs at least one publisher.")
+        self.publishers = list(publishers)
+
+    def start(self):
+        for p in self.publishers:
+            p.start()
+        return self
+
+    def stop(self):
+        for p in self.publishers:
+            p.stop()
+
+    def update(self, count, avg_confidence=None):
+        for p in self.publishers:
+            p.update(count, avg_confidence)
+
+    @property
+    def status(self):
+        return self.publishers[0].status
+
+    @property
+    def last_error(self):
+        return self.publishers[0].last_error

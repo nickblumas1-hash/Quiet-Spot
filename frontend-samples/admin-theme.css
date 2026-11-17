@@ -44,3 +44,9 @@ body.qs-yolo .qs-mode{display:block}
 @media (prefers-reduced-motion:reduce){header{view-transition-name:none}}
 /* The camera's area is set when app.py starts (--area), so the picker and mode note are hidden. */
 body.qs-yolo .qs-card,body.qs-yolo .qs-mode{display:none!important}
+/* Demo 1 / Demo 2 switch above the video */
+.qs-feeds{display:flex;gap:4px;background:#1E1729;border:1px solid #2F2540;border-radius:12px;padding:4px;margin:0 0 12px;width:max-content;max-width:100%}
+.qs-feeds button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:0;border-radius:8px;padding:7px 14px;background:none;color:#D6CCE6;font:700 14px Archivo,system-ui,sans-serif;cursor:pointer;min-width:110px}
+.qs-feeds button span{font-weight:500;font-size:12px;opacity:.75}
+.qs-feeds button[aria-pressed="true"]{background:#6A3FB0;color:#fff}
+.qs-feeds button:not([aria-pressed="true"]):hover{background:#2A2138}

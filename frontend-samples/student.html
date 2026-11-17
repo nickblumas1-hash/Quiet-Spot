@@ -10,22 +10,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
 <style>
-/* Quiet Spot student view. The one bold element is the purple campus map:
-   pick the building near you, see how busy it is, tap to jump to its study areas. */
+/* Quiet Spot student view: the map is the page. Tap a building and a sheet slides
+   up (Apple Maps style) with its floors and today's busyness by hour. */
 @view-transition { navigation: auto; }
 :root{
   --purple:#4F2683; --ink:#1E1430; --ink-2:#5A4E6E;
   --paper:#FAF9FC; --lilac:#D9CFEE; --lilac-2:#EEE9F7;
-  /* level colours: text shades pass contrast on white, bar shades are brighter */
   --low:#17834A; --low-bar:#22A55E; --mid:#B35C00; --mid-bar:#EE8A12; --high:#B4233C; --high-bar:#D33A4F;
+  --peek:112px;
 }
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth}
 body{font-family:Archivo,system-ui,sans-serif;background:var(--paper);color:var(--ink);
-  font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased;
-  padding-bottom:env(safe-area-inset-bottom)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+  font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:0 14px}
 a{color:inherit}
+button{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--purple);outline-offset:2px;border-radius:6px}
 
 /* header (same geometry as the admin page so switching is seamless) */
@@ -44,64 +43,111 @@ header{padding:14px 0 10px;padding-top:max(14px,env(safe-area-inset-top));view-t
 .views-nav a[aria-current]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(30,20,48,.08)}
 
 /* the map */
-.mapcard{background:var(--purple);color:#fff;border-radius:18px;padding:16px 10px 12px;view-transition-name:qs-sign}
+main{padding-bottom:128px}
+.mapcard{background:var(--purple);color:#fff;border-radius:18px;padding:16px 6px 12px;view-transition-name:qs-sign}
 .mapcard h1{font-stretch:118%;font-weight:800;font-size:22px;letter-spacing:-.01em;padding:0 8px}
 .mapcard .sub{font-size:14px;opacity:.8;padding:2px 8px 0}
-.map{position:relative;margin-top:12px;aspect-ratio:360/235}
+.map{position:relative;margin-top:12px;container-type:inline-size;aspect-ratio:360/330}
 .map svg{position:absolute;inset:0;width:100%;height:100%}
 .map .road{stroke:rgba(255,255,255,.28);stroke-width:5;fill:none;stroke-linecap:round}
 .map .path{stroke:rgba(255,255,255,.14);stroke-width:2.5;fill:none;stroke-linecap:round}
+.map .walk{stroke:rgba(255,255,255,.4);stroke-width:1.6;stroke-dasharray:3 4;fill:none;stroke-linecap:round}
 .map .round{fill:none;stroke:rgba(255,255,255,.28);stroke-width:3}
 .map .road.main{stroke-width:7}
 .map .river{stroke:#7FA6E0;stroke-opacity:.55;stroke-width:22;fill:none;stroke-linecap:round}
 .map .lbl{fill:rgba(255,255,255,.7);font:600 8.5px Archivo,system-ui,sans-serif;letter-spacing:.02em}
 .map .lbl.water{fill:#fff;fill-opacity:.85;font-style:italic;font-size:9px}
-.pin{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;
-  min-height:22px;padding:0 7px 0 6px;border-radius:999px;border:0;cursor:pointer;
-  background:#fff;color:var(--ink);font:700 10.5px Archivo,system-ui,sans-serif;white-space:nowrap;
+.pin{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.35em;
+  min-height:2em;padding:0 .55em 0 .45em;border-radius:999px;border:0;cursor:pointer;
+  background:#fff;color:var(--ink);font:700 clamp(9px,2.6cqw,12.5px) Archivo,system-ui,sans-serif;white-space:nowrap;
   box-shadow:0 1px 5px rgba(18,8,40,.35);transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s}
 .pin::before{content:"";position:absolute;inset:-10px -4px}  /* bigger tap target */
-.pin i{width:8px;height:8px;border-radius:50%;background:#9A90AA;flex:none}
+.pin i{width:.65em;height:.65em;border-radius:50%;background:#9A90AA;flex:none}
 .pin.low i{background:var(--low-bar)} .pin.mid i{background:var(--mid-bar)} .pin.high i{background:var(--high-bar)}
 .pin span{font-weight:600;color:var(--ink-2)}
 .pin[aria-pressed="true"]{transform:translate(-50%,-50%) scale(1.08);box-shadow:0 0 0 3px #fff,0 0 0 6px rgba(255,255,255,.35)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;opacity:.9;padding:10px 8px 0}
 .legend b{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
 
-/* buildings */
-h2{font-stretch:105%;font-weight:700;font-size:17px;margin:26px 0 0}
-.group{margin-top:18px;scroll-margin-top:12px;border-radius:10px;transition:background .6s}
-.group.flash{background:var(--lilac-2)}
-.ghead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 2px 8px;border-bottom:2px solid var(--ink)}
-.ghead h3{font-stretch:118%;font-weight:800;font-size:19px;letter-spacing:-.01em}
-.ghead span{font-size:13px;color:var(--ink-2);text-align:right}
-.ghead span b{font-weight:700}
-.list{list-style:none;padding:0}
-.row{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:12px 2px;border-bottom:1px solid var(--lilac-2);align-items:center}
-.row .a{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.row .usual{font-size:13px;color:var(--ink-2)}
-.row .score{text-align:right;min-width:72px}
-.row .score b{display:block;font-stretch:108%;font-weight:750;font-size:15px}
-.row .score small{font-size:12px;color:var(--ink-2)}
-.row .fill{grid-column:1/-1;height:5px;border-radius:3px;background:var(--lilac-2);overflow:hidden;margin-top:4px}
-.row .fill span{display:block;height:100%;width:0;border-radius:3px;background:#9A90AA;transition:width .8s cubic-bezier(.2,.7,.2,1),background .4s}
+/* the sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;height:88vh;height:88dvh;
+  background:#fff;border-radius:20px 20px 0 0;box-shadow:0 -6px 30px rgba(30,20,48,.18);
+  display:flex;flex-direction:column;
+  transform:translateY(calc(88dvh - var(--peek)));transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+.sheet[data-state="half"]{transform:translateY(calc(88dvh - 56dvh))}
+.sheet[data-state="full"]{transform:translateY(0)}
+.sheet.dragging{transition:none}
+.grab{padding:8px 18px 10px;cursor:grab;touch-action:none;flex:none}
+.handle{width:38px;height:5px;border-radius:3px;background:#D5CEE2;margin:0 auto 10px}
+.shead{display:flex;align-items:center;gap:10px}
+.shead h2{font-stretch:115%;font-weight:800;font-size:20px;letter-spacing:-.01em;flex:1;min-width:0}
+.shead p{font-size:13px;color:var(--ink-2);margin-top:2px}
+.iconbtn{width:34px;height:34px;border-radius:50%;border:0;background:var(--lilac-2);display:grid;place-items:center;cursor:pointer;flex:none}
+.iconbtn svg{width:14px;height:14px}
+.sbody{overflow-y:auto;overscroll-behavior:contain;padding:0 18px calc(24px + env(safe-area-inset-bottom));flex:1}
+[hidden]{display:none!important}
+
+/* building list */
+.blist{list-style:none;padding:0}
+.lhead{font-size:13px;font-weight:700;color:var(--ink-2);padding:16px 2px 2px}
+.lhead:first-child{padding-top:4px}
+.brow{width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;text-align:left;
+  padding:12px 2px;border:0;border-bottom:1px solid var(--lilac-2);background:none;cursor:pointer}
+.brow:hover .bn{text-decoration:underline}
+.bn{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bs{font-size:13px;color:var(--ink-2)}
+.score{text-align:right;min-width:74px}
+.score b{display:block;font-stretch:108%;font-weight:750;font-size:15px}
+.score small{font-size:12px;color:var(--ink-2)}
+.fill{grid-column:1/-1;height:5px;border-radius:3px;background:var(--lilac-2);overflow:hidden;margin-top:4px}
+.fill span{display:block;height:100%;width:0;border-radius:3px;background:#9A90AA;transition:width .8s cubic-bezier(.2,.7,.2,1),background .4s}
 .low{--c:var(--low);--cb:var(--low-bar)} .mid{--c:var(--mid);--cb:var(--mid-bar)} .high{--c:var(--high);--cb:var(--high-bar)}
-.row.low .score b,.row.mid .score b,.row.high .score b,.ghead span.low b,.ghead span.mid b,.ghead span.high b{color:var(--c)}
-.row.low .fill span,.row.mid .fill span,.row.high .fill span{background:var(--cb)}
-.row.off .score b{color:var(--ink-2);font-weight:600}
+.low .score b,.mid .score b,.high .score b{color:var(--c)}
+.low .fill span,.mid .fill span,.high .fill span{background:var(--cb)}
+.off .score b{color:var(--ink-2);font-weight:600}
 .cam{font-size:12px;font-weight:600;color:var(--purple);display:inline-flex;align-items:center;gap:5px;background:var(--lilac-2);padding:2px 8px 2px 6px;border-radius:999px}
 .cam .dot{width:6px;height:6px}
-footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max-width:60ch}
+.note{font-size:13px;color:var(--ink-2);padding:18px 2px 0;line-height:1.5;max-width:60ch}
 
-@media (min-width:860px){
-  .wrap{padding:0 32px}
-  .layout{display:grid;grid-template-columns:520px 1fr;gap:40px;align-items:start;margin-top:8px}
-  .mapcard{position:sticky;top:20px}
-  h2{margin-top:0}
+/* building detail */
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:2px 0 4px}
+.big b{font-stretch:115%;font-weight:800;font-size:34px;letter-spacing:-.02em;color:var(--c,var(--ink))}
+.big span{font-weight:700;font-size:17px;color:var(--c,var(--ink-2))}
+.big small{font-size:13px;color:var(--ink-2);width:100%}
+h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
+.floors{list-style:none;padding:0}
+.frow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--lilac-2)}
+.frow .fn{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.frow .fu{font-size:13px;color:var(--ink-2)}
+.chart{display:grid;grid-template-columns:repeat(17,1fr);gap:3px;align-items:end;height:96px;margin-top:22px;position:relative}
+.chart i{display:block;border-radius:3px 3px 1px 1px;background:var(--lilac);min-height:3px;position:relative}
+.chart i.future{background:repeating-linear-gradient(135deg,#E7E0F4 0 3px,#F3EFFA 3px 6px);outline:1px solid #DDD3EE;outline-offset:-1px}
+.chart i.now{background:var(--cb,var(--purple))}
+.chart i.now::after{content:"Now";position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);
+  font:700 11px Archivo,system-ui,sans-serif;color:var(--c,var(--purple));white-space:nowrap}
+.chart i.none{background:none;outline:1px dashed #DDD3EE;outline-offset:-1px;height:3px}
+.axis{display:grid;grid-template-columns:repeat(17,1fr);gap:3px;font-size:11px;color:var(--ink-2);margin-top:6px}
+.axis span{text-align:center;white-space:nowrap;overflow:visible}
+.hint{font-size:14px;margin-top:10px;font-weight:600}
+.hint:empty{display:none}
+.keyrow{display:flex;gap:14px;font-size:12px;color:var(--ink-2);margin-top:8px}
+.keyrow i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--lilac)}
+.keyrow i.f{background:repeating-linear-gradient(135deg,#E7E0F4 0 3px,#F3EFFA 3px 6px);outline:1px solid #DDD3EE;outline-offset:-1px}
+
+/* laptop: map on the left, the sheet becomes a side panel */
+@media (min-width:900px){
+  .wrap{padding:0 28px}
+  main{padding-bottom:28px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start}
+  .mapcard{position:sticky;top:16px}
+  .map{max-height:calc(100vh - 190px);margin-inline:auto;aspect-ratio:360/330;width:min(100%,calc((100vh - 190px) * 360 / 330))}
+  .sheet{position:sticky;top:16px;transform:none!important;height:calc(100vh - 100px);border-radius:18px;
+    box-shadow:0 1px 3px rgba(30,20,48,.08),0 0 0 1px var(--lilac-2)}
+  .handle{display:none}
+  .grab{cursor:default;padding-top:16px}
 }
 @media (max-width:420px){ .live .when{display:none} }
 @media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
   *{animation:none!important;transition:none!important}
   @view-transition { navigation: none; }
 }
@@ -112,31 +158,34 @@ footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max
   <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#D9CFEE"/><circle cx="12" cy="12" r="6" fill="#4F2683"/></svg>Quiet Spot</a>
   <div class="right">
     <div class="live" id="live" role="status"><span class="dot"></span><span id="liveText">Connecting</span></div>
-    <nav class="views-nav" aria-label="Switch view"><a href="/" aria-current="page">Student view</a><a href="detect.html">Admin</a></nav>
+    <nav class="views-nav" aria-label="Switch view"><a href="/" aria-current="page">User view</a><a href="detect.html">Admin</a></nav>
   </div>
 </div></header>
 
 <main class="wrap"><div class="layout">
   <section class="mapcard" aria-labelledby="mapTitle">
     <h1 id="mapTitle">Campus right now</h1>
-    <p class="sub">Tap the building nearest you.</p>
+    <p class="sub">Tap a building for its floors and today's busyness.</p>
     <div class="map" id="map">
-      <!-- Simplified trace of Western's main campus (from a street map). -->
-      <svg viewBox="0 0 360 235" aria-hidden="true">
+      <svg viewBox="0 0 360 330" aria-hidden="true">
         <defs>
-          <path id="pRiver" d="M291 -4 C318 40 314 80 305 100 C292 130 284 150 280 162 C268 190 258 205 251 215 C236 240 224 262 212 294"/>
-          <path id="pWestern" d="M16 -4 C18 100 20 200 23 294"/>
+          <path id="pRiver" d="M291 -4 C318 40 314 80 305 100 C292 130 284 150 280 162 C268 190 258 205 251 215 C236 240 224 262 212 294 C206 306 202 320 198 334"/>
+          <path id="pWestern" d="M16 -4 C18 100 20 200 22 334"/>
           <path id="pElgin" d="M0 9 C24 18 40 26 54 29 C75 34 85 39 97 38 C115 36 125 28 136 22 C148 15 156 11 166 9"/>
           <path id="pMiddlesex" d="M158 11 C164 30 168 44 172 54 C180 70 186 76 194 83 C202 92 208 99 215 104"/>
-          <path id="pPerth" d="M215 -4 C226 14 232 26 233 36 C236 52 238 62 237 72 C235 90 232 100 230 108 C228 125 227 136 226 144 C222 160 219 172 215 183 C210 188 204 189 197 188"/>
+          <path id="pPerth" d="M244 -4 C236 8 232 22 233 36 C236 52 238 62 237 72 C235 90 232 100 230 108 C228 125 227 136 226 144 C222 160 219 172 215 183 C210 188 204 189 197 188"/>
           <path id="pUniversity" d="M212 104 C226 108 240 114 251 117 C266 121 276 124 287 124 C310 124 335 121 364 120"/>
           <path id="pLambton" d="M0 197 C30 192 52 189 72 185 C90 180 104 170 118 167 C140 164 156 176 172 181 C182 184 192 187 201 187"/>
-          <path id="pHuron" d="M140 294 C152 250 162 215 171 183"/>
-          <!-- label guides: drawn bottom-to-top or left-to-right so the text reads naturally -->
-          <path id="lWestern" d="M23 200 C20 140 18 80 16 20"/>
-          <path id="lRiver" d="M222 260 C236 236 250 214 262 196 C272 180 280 166 286 150 C296 128 306 106 310 84"/>
+          <path id="pHuron" d="M142 300 C152 258 162 220 171 183"/>
+          <path id="pAziz" d="M21 302 C60 300 104 300 142 300"/>
+          <path id="pWalk" d="M96 38 C96 90 96 130 92 156 C89 170 82 180 76 183"/>
+          <path id="lWestern" d="M22 326 C21 300 21 285 20 262"/>
+          <path id="lMiddlesex" d="M186 74 C194 82 204 92 214 102 C222 110 230 118 240 128"/>
+          <path id="lPerth" d="M237 70 C237 54 235 40 234 22"/>
+          <path id="lRiver" d="M200 330 C206 312 212 298 222 284 C234 262 246 238 258 218"/>
         </defs>
         <use class="river" href="#pRiver"/>
+        <use class="walk" href="#pWalk"/>
         <use class="road main" href="#pWestern"/>
         <use class="road" href="#pElgin"/>
         <use class="road" href="#pMiddlesex"/>
@@ -144,14 +193,17 @@ footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max
         <use class="road" href="#pUniversity"/>
         <use class="road" href="#pLambton"/>
         <use class="road" href="#pHuron"/>
+        <use class="road" href="#pAziz"/>
         <circle class="round" cx="72" cy="185" r="5"/>
         <text class="lbl" dy="-6"><textPath href="#lWestern" startOffset="50%" text-anchor="middle">WESTERN RD</textPath></text>
         <text class="lbl" dy="-4"><textPath href="#pElgin" startOffset="24%" text-anchor="middle">ELGIN DR</textPath></text>
-        <text class="lbl" dy="10"><textPath href="#pMiddlesex" startOffset="55%" text-anchor="middle">MIDDLESEX DR</textPath></text>
+        <text class="lbl" dy="-5"><textPath href="#pMiddlesex" startOffset="34%">MIDDLESEX DR</textPath></text>
+        <text class="lbl" dy="-5"><textPath href="#lPerth" startOffset="50%" text-anchor="middle">PERTH DR</textPath></text>
         <text class="lbl" dy="-5"><textPath href="#pUniversity" startOffset="76%" text-anchor="middle">UNIVERSITY DR</textPath></text>
-        <text class="lbl" dy="11"><textPath href="#pLambton" startOffset="42%" text-anchor="middle">LAMBTON DR</textPath></text>
-        <text class="lbl" dy="-5"><textPath href="#pHuron" startOffset="72%" text-anchor="middle">HURON DR</textPath></text>
-        <text class="lbl water" dy="3"><textPath href="#lRiver" startOffset="40%" text-anchor="middle">Thames River</textPath></text>
+        <text class="lbl" dy="11"><textPath href="#pLambton" startOffset="44%" text-anchor="middle">LAMBTON DR</textPath></text>
+        <text class="lbl" dy="-5"><textPath href="#pHuron" startOffset="50%" text-anchor="middle">HURON DR</textPath></text>
+        <text class="lbl" dy="11"><textPath href="#pAziz" startOffset="62%" text-anchor="middle">PHILIP AZIZ AVE</textPath></text>
+        <text class="lbl water" dy="3"><textPath href="#lRiver" startOffset="50%" text-anchor="middle">Thames River</textPath></text>
       </svg>
     </div>
     <div class="legend" aria-hidden="true">
@@ -161,10 +213,37 @@ footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max
     </div>
   </section>
 
-  <section aria-labelledby="every">
-    <h2 id="every">Study areas by building</h2>
-    <div id="groups"></div>
-    <footer>Busyness compares each study area with the busiest we've seen it, so 100% means as busy as it gets. A building's number is the average of its study areas. Areas with a camera are counted live; the others show typical levels for this time. Only head counts are sent; video never leaves the room.</footer>
+  <section class="sheet" id="sheet" data-state="peek" aria-labelledby="sheetTitle">
+    <div class="grab" id="grab">
+      <div class="handle" aria-hidden="true"></div>
+      <div class="shead">
+        <div style="flex:1;min-width:0">
+          <h2 id="sheetTitle" tabindex="-1">Buildings</h2>
+          <p id="sheetSub">Busiest to quietest isn't the point: pick the one near you.</p>
+        </div>
+        <button class="iconbtn" id="closeBtn" type="button" aria-label="Back to all buildings" hidden>
+          <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#1E1430" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sbody" id="sbody">
+      <div id="listView">
+        <ul class="blist" id="blist"></ul>
+        <p class="note">Busyness compares each study area with the busiest we've seen it, so 100% means as busy as it gets. A building's number is the average of its study areas. Areas with a camera are counted live; the others show typical levels for this time. Only head counts are sent; video never leaves the room.</p>
+      </div>
+      <div id="detailView" hidden>
+        <div class="big" id="dBig"></div>
+        <div id="dToday">
+          <h3>Today</h3>
+          <div class="chart" id="dChart" role="img"></div>
+          <div class="axis" id="dAxis" aria-hidden="true"></div>
+          <div class="keyrow" aria-hidden="true"><span><i></i>So far today</span><span><i class="f"></i>Usually</span></div>
+          <p class="hint" id="dHint"></p>
+        </div>
+        <h3 id="dFloorsTitle">Floors</h3>
+        <ul class="floors" id="dFloors"></ul>
+      </div>
+    </div>
   </section>
 </div></main>
 
@@ -172,45 +251,107 @@ footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max
 (function () {
   const API = location.protocol.startsWith("http") ? "" : "http://localhost:8000";
   const $ = id => document.getElementById(id);
+  const sheet = $("sheet");
+  const desktop = matchMedia("(min-width:900px)");
 
-  // Where each building sits on the sketch (percent of the map box) and its short map label.
   const PLACES = {
-    ssc:    {x: 14, y: 22, short: "Social Sci"},
-    taylor: {x: 44, y: 9,  short: "Taylor"},
-    ucc:    {x: 15, y: 37, short: "UCC"},
-    weldon: {x: 17, y: 51, short: "Weldon"},
-    music:  {x: 60, y: 60, short: "Music"},
-    law:    {x: 15, y: 71, short: "Law"},
+    ssc:        {x: 12.8, y: 14.5, short: "Social Sci"},
+    ucc:        {x: 11.7, y: 24.2, short: "UCC"},
+    weldon:     {x: 12.2, y: 33.9, short: "Weldon"},
+    entre:      {x: 12.5, y: 40.6, short: "Entrep."},
+    law:        {x: 11.1, y: 48.5, short: "Law"},
+    taylor:     {x: 40.6, y: 6.7, short: "Taylor"},
+    ncb:        {x: 76.7, y: 7.3, short: "NCB"},
+    uc:         {x: 40.6, y: 31.5, short: "UC"},
+    somerville: {x: 39.3, y: 40.3, short: "Somerville"},
+    thames:     {x: 37.8, y: 48.2, short: "Thames"},
+    music:      {x: 65.6, y: 43.0, short: "Music"},
+    seb:        {x: 14.4, y: 64.8, short: "SEB"},
+    aceb:       {x: 16.1, y: 76.4, short: "ACEB"},
   };
   // Same bands as the server (backend/main.py level()).
   const levelOf = s => s == null ? {key: "off", label: "No data"}
     : s < 40 ? {key: "low", label: "Quiet"} : s < 75 ? {key: "mid", label: "Moderate"} : {key: "high", label: "Busy"};
-
-  let layoutKey = "";
-  const where = a => a.floor ? `${a.name}, floor ${a.floor}` : a.name;
-  const badge = a => a.live ? '<span class="cam"><span class="dot"></span>Live camera</span>' : "";
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const pct = n => `${n}% busy`;
+  const where = a => a.floor ? `${a.name}, floor ${a.floor}` : a.name;
+  const badge = a => a.live ? '<span class="cam"><span class="dot"></span>Live camera</span>' : "";
+
+  let data = null, layoutKey = "", selected = null, forecastTimer = null;
 
   function average(b) {
     const v = b.areas.map(a => a.busyness).filter(x => x != null);
     return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null;
   }
+  // Each demo camera gets its own row ("Demo 1", "Demo 2") above the buildings.
+  const DEMO = "test";
+  function order(bs) {
+    const demos = [], rest = [];
+    for (const b of bs) {
+      if (b.id === DEMO) b.areas.forEach(a => demos.push({id: `demo-${a.id}`, name: a.name, demo: true, areas: [a]}));
+      else rest.push(b);
+    }
+    return [...demos, ...rest];
+  }
+  const areaWord = b => b.demo ? (b.areas[0].live ? "Live camera" : "Camera offline")
+    : b.areas.length === 1 ? b.areas[0].name : `${b.areas.length} ${b.areas.every(a => /^Floor|^Basement|^Mezz/.test(a.name)) ? "floors" : "areas"}`;
 
-  // Fixed order (people browse by place, so the list shouldn't reshuffle): test camera first.
-  const order = bs => [...bs].sort((a, b) => (b.id === "test") - (a.id === "test"));
+  // ---------- sheet states (phone): peek / half / full ----------
+  function setState(state) { sheet.dataset.state = state; }
+  // The peeking sheet fills whatever space is left under the map.
+  function fitPeek() {
+    if (desktop.matches) return;
+    const below = innerHeight - document.querySelector(".mapcard").getBoundingClientRect().bottom - 12;
+    document.documentElement.style.setProperty("--peek", `${Math.max(112, Math.min(below, innerHeight * .5))}px`);
+  }
+  addEventListener("resize", fitPeek);
+  addEventListener("load", fitPeek);
+  setTimeout(fitPeek, 300);
+  (function drag() {
+    const grab = $("grab");
+    let startY = 0, startT = 0, moved = false;
+    const visible = () => sheet.getBoundingClientRect().height - (sheet.getBoundingClientRect().top - (innerHeight - sheet.getBoundingClientRect().height));
+    grab.addEventListener("pointerdown", e => {
+      if (desktop.matches || e.target.closest("button")) return;
+      startY = e.clientY; moved = false;
+      startT = sheet.getBoundingClientRect().top;
+      sheet.classList.add("dragging");
+      grab.setPointerCapture(e.pointerId);
+    });
+    grab.addEventListener("pointermove", e => {
+      if (!sheet.classList.contains("dragging")) return;
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) > 4) moved = true;
+      const top = Math.max(innerHeight * 0.12, startT + dy);
+      sheet.style.transform = `translateY(${top - (innerHeight - sheet.offsetHeight)}px)`;
+    });
+    grab.addEventListener("pointerup", e => {
+      if (!sheet.classList.contains("dragging")) return;
+      sheet.classList.remove("dragging");
+      sheet.style.transform = "";
+      const shown = innerHeight - sheet.getBoundingClientRect().top;
+      if (!moved) {  // a tap on the handle area toggles
+        setState(sheet.dataset.state === "peek" ? "half" : sheet.dataset.state === "half" ? "full" : "half");
+        return;
+      }
+      const stops = [["peek", parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--peek")) || 112], ["half", innerHeight * .56], ["full", innerHeight * .88]];
+      const nearest = stops.reduce((a, b) => Math.abs(b[1] - shown) < Math.abs(a[1] - shown) ? b : a)[0];
+      if (nearest === "peek" && selected) closeDetail(); else setState(nearest);
+    });
+  })();
 
-  function build(groups) {
-    $("groups").innerHTML = groups.map(b => `
-      <section class="group" id="b-${esc(b.id)}" aria-label="${esc(b.name)}">
-        <div class="ghead"><h3>${esc(b.name)}</h3><span class="avg"></span></div>
-        <ul class="list">${b.areas.map(a => `
-          <li class="row" data-id="${esc(a.id)}">
-            <div><div class="a">${esc(where(a))}<span class="badge"></span></div><div class="usual"></div></div>
-            <div class="score"><b></b><small></small></div>
-            <div class="fill" aria-hidden="true"><span></span></div>
-          </li>`).join("")}</ul>
-      </section>`).join("");
+  // ---------- list ----------
+  function buildList(groups) {
+    const firstBuilding = groups.findIndex(b => !b.demo);
+    $("blist").innerHTML = groups.map((b, i) => `
+      ${i === 0 && b.demo ? '<li class="lhead">Live cameras</li>' : ""}
+      ${i === firstBuilding ? '<li class="lhead">Buildings</li>' : ""}
+      <li><button class="brow" type="button" data-id="${esc(b.id)}">
+        <div><div class="bn">${esc(b.name)}<span class="badge"></span></div><div class="bs">${esc(areaWord(b))}</div></div>
+        <div class="score"><b></b><small></small></div>
+        <div class="fill" aria-hidden="true"><span></span></div>
+      </button></li>`).join("");
+    $("blist").querySelectorAll(".brow").forEach(btn => btn.onclick = () => openDetail(btn.dataset.id));
 
     const map = $("map");
     map.querySelectorAll(".pin").forEach(p => p.remove());
@@ -218,65 +359,133 @@ footer{font-size:13px;color:var(--ink-2);padding:22px 0 40px;line-height:1.5;max
       const place = PLACES[b.id];
       if (!place) continue;
       const pin = document.createElement("button");
-      pin.type = "button";
-      pin.className = "pin";
-      pin.dataset.id = b.id;
-      pin.style.left = place.x + "%";
-      pin.style.top = place.y + "%";
+      pin.type = "button"; pin.className = "pin"; pin.dataset.id = b.id;
+      pin.style.left = place.x + "%"; pin.style.top = place.y + "%";
       pin.setAttribute("aria-pressed", "false");
       pin.innerHTML = `<i></i>${esc(place.short)} <span></span>`;
-      pin.onclick = () => select(b.id);
+      pin.onclick = () => openDetail(b.id);
       map.appendChild(pin);
     }
   }
 
-  function select(id) {
-    document.querySelectorAll(".pin").forEach(p => p.setAttribute("aria-pressed", p.dataset.id === id));
-    const g = $("b-" + id);
-    if (!g) return;
-    g.scrollIntoView({block: "start"});
-    g.classList.add("flash");
-    setTimeout(() => g.classList.remove("flash"), 1200);
-  }
-
-  function update(groups) {
+  function updateList(groups) {
+    $("sheetSub").textContent = selected ? $("sheetSub").textContent
+      : `${groups.filter(b => b.demo).length} live cameras and ${groups.filter(b => !b.demo).length} buildings. Tap one for details.`;
     for (const b of groups) {
-      const avg = average(b), lv = levelOf(avg);
-      const head = document.querySelector(`#b-${CSS.escape(b.id)} .avg`);
-      if (head) {
-        head.className = `avg ${lv.key}`;
-        head.innerHTML = b.id === "test" || avg == null ? ""
-          : `${b.areas.length > 1 ? "Average " : ""}<b>${pct(avg)}</b>`;
+      const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
+      const row = document.querySelector(`.brow[data-id="${CSS.escape(b.id)}"]`);
+      if (row) {
+        row.className = `brow ${lv.key}`;
+        row.querySelector(".badge").innerHTML = !b.demo && b.areas.some(a => a.live) ? badge({live: true}) : "";
+        if (b.demo) row.querySelector(".bs").textContent = areaWord(b);
+        row.querySelector(".score b").textContent = lv.label;
+        row.querySelector(".score small").textContent = avg == null ? "" : pct(avg);
+        row.querySelector(".fill span").style.width = `${avg ?? 0}%`;
+        row.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. Show floors and today's busyness.`);
       }
       const pin = document.querySelector(`.pin[data-id="${CSS.escape(b.id)}"]`);
       if (pin) {
         pin.className = `pin ${lv.key}`;
         pin.querySelector("span").textContent = avg == null ? "" : `${avg}%`;
-        pin.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)} on average` : ""}. Show its study areas.`);
-      }
-      for (const a of b.areas) {
-        const row = document.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`);
-        if (!row) continue;
-        row.className = `row ${a.level.key}`;
-        row.querySelector(".badge").innerHTML = badge(a);
-        row.querySelector(".usual").textContent = a.vs_usual || (a.kind === "test" && !a.live ? "Waiting for the camera" : "");
-        row.querySelector(".score b").textContent = a.level.label;
-        row.querySelector(".score small").textContent = a.busyness == null ? "" : pct(a.busyness);
-        row.querySelector(".fill span").style.width = `${a.busyness ?? 0}%`;
-        row.setAttribute("aria-label", `${where(a)}: ${a.level.label}${a.busyness != null ? `, ${pct(a.busyness)}` : ""}`);
+        pin.setAttribute("aria-pressed", String(selected === b.id));
+        pin.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}`);
       }
     }
   }
 
+  // ---------- building detail ----------
+  function openDetail(id) {
+    selected = id;
+    $("listView").hidden = true; $("detailView").hidden = false; $("closeBtn").hidden = false;
+    $("dChart").innerHTML = ""; $("dAxis").innerHTML = ""; $("dHint").textContent = "";
+    $("sbody").scrollTop = 0;
+    if (!desktop.matches && sheet.dataset.state === "peek") setState("half");
+    if (!desktop.matches && sheet.dataset.state === "full") setState("half");
+    if (data) { updateDetail(); updateList(order(data.buildings)); }
+    clearInterval(forecastTimer);
+    if (!id.startsWith("demo-")) {  // demo cameras are new, so there's no usual day to show
+      loadForecast();
+      forecastTimer = setInterval(loadForecast, 60000);
+    }
+    $("sheetTitle").focus({preventScroll: true});
+  }
+
+  function closeDetail() {
+    const was = selected;
+    selected = null;
+    clearInterval(forecastTimer);
+    $("listView").hidden = false; $("detailView").hidden = true; $("closeBtn").hidden = true;
+    $("sheetTitle").textContent = "Buildings";
+    if (!desktop.matches) setState("peek");
+    if (data) updateList(order(data.buildings));
+    const pin = was && document.querySelector(`.pin[data-id="${CSS.escape(was)}"]`);
+    if (pin) pin.focus({preventScroll: true});
+  }
+  $("closeBtn").onclick = closeDetail;
+  addEventListener("keydown", e => { if (e.key === "Escape" && selected) closeDetail(); });
+
+  function updateDetail() {
+    const b = order(data.buildings).find(x => x.id === selected);
+    if (!b) return closeDetail();
+    const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
+    $("sheetTitle").textContent = b.name;
+    $("sheetSub").textContent = b.demo ? (b.areas[0].live ? "Counted live by camera" : "Camera offline: start it on the laptop")
+      : b.areas.length > 1 ? `Average of ${b.areas.length} ${areaWord(b).split(" ")[1]}` : areaWord(b);
+    const big = $("dBig");
+    big.className = `big ${lv.key}`;
+    big.innerHTML = avg == null ? `<span>${esc(lv.label)}</span>`
+      : `<b>${avg}%</b><span>${esc(lv.label)}</span><small>${b.demo
+          ? (b.areas[0].count != null ? `${b.areas[0].count} ${b.areas[0].count === 1 ? "person" : "people"} in view right now` : "")
+          : b.areas.some(a => a.live) ? "Counted live by camera" : "Typical for right now"}</small>`;
+    $("dToday").hidden = !!b.demo;
+    $("dFloorsTitle").hidden = $("dFloors").hidden = !!b.demo;
+    $("dFloorsTitle").textContent = /floors/.test(areaWord(b)) ? "Floors" : "Study areas";
+    $("dFloors").innerHTML = b.areas.map(a => `
+      <li class="frow ${a.level.key}">
+        <div><div class="fn">${esc(where(a))}${badge(a)}</div><div class="fu">${esc(a.vs_usual || (a.kind === "test" && !a.live ? "Waiting for the camera" : ""))}</div></div>
+        <div class="score"><b>${esc(a.level.label)}</b><small>${a.busyness == null ? "" : pct(a.busyness)}</small></div>
+        <div class="fill" aria-hidden="true"><span style="width:${a.busyness ?? 0}%"></span></div>
+      </li>`).join("");
+  }
+
+  async function loadForecast() {
+    const id = selected;
+    try {
+      const r = await fetch(`${API}/api/buildings/${encodeURIComponent(id)}/today`, {cache: "no-store"});
+      if (!r.ok || id !== selected) return;
+      const f = await r.json();
+      const known = f.hours.filter(h => h.busyness != null);
+      const chart = $("dChart");
+      if (!known.length) {
+        chart.innerHTML = ""; $("dAxis").innerHTML = "";
+        $("dHint").textContent = "No history yet. This camera is new, so there's no usual pattern to show.";
+        chart.removeAttribute("aria-label");
+        return;
+      }
+      chart.innerHTML = f.hours.map(h => {
+        const lv = levelOf(h.busyness);
+        const cls = h.busyness == null ? "none" : h.when === "future" ? "future" : h.when === "now" ? `now ${lv.key}` : "past";
+        const height = h.busyness == null ? "" : `height:${Math.max(3, h.busyness)}%`;
+        return `<i class="${cls}" style="${height}" title="${esc(h.label)}: ${h.busyness == null ? "no data" : pct(h.busyness)}"></i>`;
+      }).join("");
+      $("dAxis").innerHTML = f.hours.map(h => `<span>${[9, 12, 15, 18, 21].includes(h.hour) ? h.label.replace(" AM", "a").replace(" PM", "p") : ""}</span>`).join("");
+      const now = f.hours.find(h => h.when === "now");
+      chart.setAttribute("aria-label", `Busyness today by hour. ${now && now.busyness != null ? `Now ${pct(now.busyness)}. ` : ""}${f.hint || ""}`);
+      $("dHint").textContent = f.hint
+        || (known.every(h => h.when === "now") ? "This camera is new, so there's no usual pattern yet." : "");
+    } catch (e) { /* the live refresh shows connection problems */ }
+  }
+
+  // ---------- live data ----------
   async function refresh() {
     try {
       const r = await fetch(`${API}/api/campus`, {cache: "no-store"});
       if (!r.ok) throw new Error(r.status);
-      const data = await r.json();
+      data = await r.json();
       const groups = order(data.buildings);
       const key = groups.map(b => b.id + ":" + b.areas.map(a => a.id).join(",")).join("|");
-      if (key !== layoutKey) { build(groups); layoutKey = key; }
-      requestAnimationFrame(() => update(groups));
+      if (key !== layoutKey) { buildList(groups); layoutKey = key; }
+      requestAnimationFrame(() => { updateList(groups); if (selected) updateDetail(); });
       const t = new Date(data.updated);
       $("live").classList.remove("down");
       $("liveText").innerHTML = `Live<span class="when">, ${t.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;

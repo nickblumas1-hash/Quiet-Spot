@@ -36,6 +36,21 @@ class BusynessTests(unittest.TestCase):
         campus = self.client.get("/api/campus").json()
         return next(a for b in campus["buildings"] for a in b["areas"] if a["id"] == area_id)
 
+    def test_building_forecast_covers_the_day(self):
+        today = self.client.get("/api/buildings/weldon/today").json()
+        self.assertEqual(today["name"], "Weldon Library")
+        self.assertEqual([h["hour"] for h in today["hours"]], list(range(7, 24)))
+        whens = {h["when"] for h in today["hours"]}
+        self.assertTrue(whens <= {"past", "now", "future"})
+        for h in today["hours"]:
+            if h["busyness"] is not None:
+                self.assertTrue(0 <= h["busyness"] <= 100)
+        self.assertEqual(self.client.get("/api/buildings/nope/today").status_code, 404)
+
+    def test_new_test_camera_has_no_forecast_yet(self):
+        hours = self.client.get("/api/buildings/test/today").json()["hours"]
+        self.assertTrue(all(h["busyness"] is None for h in hours if h["when"] != "now"))
+
     def test_levels_follow_the_score(self):
         level = self.main.level
         self.assertEqual([level(s)["label"] for s in (0, 39, 40, 74, 75, 100, None)],
