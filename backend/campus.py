@@ -3,9 +3,19 @@
 Mirrors the CAMPUS list in frontend-samples/index.html so the frontend can
 merge API data by area id. `base` is the typical peak-hour fill ratio used
 only to generate realistic synthetic history for areas without a camera.
+`capacity` sizes that synthetic history; the student page shows a busyness
+score instead, since real rooms don't have a fixed number of seats.
+
+An area with "kind": "test" is a real camera's demo area: it gets no
+synthetic data, shows "Camera offline" until app.py publishes to it, and its
+capacity is the head count treated as "busy" until it has history of its own.
 """
 
 CAMPUS = [
+    {"id": "ssc", "name": "Social Science Centre", "areas": [
+        {"id": "s1", "name": "Main floor seating", "floor": "1", "capacity": 110, "base": .78},
+        {"id": "s2", "name": "Study tables", "floor": "2", "capacity": 70, "base": .55},
+    ]},
     {"id": "weldon", "name": "Weldon Library", "areas": [
         {"id": "w1", "name": "Main floor lounge", "floor": "1", "capacity": 120, "base": .82},
         {"id": "w2", "name": "Group study tables", "floor": "2", "capacity": 90, "base": .9},
@@ -27,7 +37,14 @@ CAMPUS = [
     {"id": "music", "name": "Music Library", "areas": [
         {"id": "m1", "name": "Study tables", "floor": "2", "capacity": 50, "base": .14},
     ]},
+    {"id": "test", "name": "Test camera", "areas": [
+        {"id": "test", "name": "Demo room", "floor": "", "capacity": 8, "base": 0, "kind": "test"},
+    ]},
 ]
+
+
+def is_test(area: dict) -> bool:
+    return area.get("kind") == "test"
 
 
 def all_areas():

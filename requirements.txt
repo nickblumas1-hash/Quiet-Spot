@@ -5,3 +5,4 @@ numpy
 fastapi>=0.110
 uvicorn[standard]>=0.29
 tzdata  # time zone data; Windows has none built in
+segno  # QR code for the public link

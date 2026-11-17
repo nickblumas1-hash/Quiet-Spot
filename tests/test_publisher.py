@@ -1,13 +1,13 @@
 """Check count publishing against a stub server and the real backend, without a webcam."""
 
 import json
-import os
 import socket
 import tempfile
 import threading
 import time
 import unittest
 import urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from utils.publisher import CountPublisher, fetch_areas
@@ -107,7 +107,11 @@ class BackendIntegrationTests(unittest.TestCase):
         except ImportError:
             raise unittest.SkipTest("Backend requirements are not installed.")
         cls._tmp = tempfile.TemporaryDirectory()
-        os.environ["QS_DB"] = os.path.join(cls._tmp.name, "test.db")
+        from backend import db
+
+        # Throwaway database so tests never touch the real demo data.
+        cls._real_db_path = db.DB_PATH
+        db.DB_PATH = Path(cls._tmp.name) / "test.db"
         from utils.publisher import start_backend_in_background
 
         cls.port = free_port()
@@ -116,14 +120,18 @@ class BackendIntegrationTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        from backend import db
+
         cls.server.should_exit = True
         time.sleep(0.3)
+        db.DB_PATH = cls._real_db_path
         cls._tmp.cleanup()
 
     def test_area_list_matches_the_campus(self):
         ids = {area["id"] for area in fetch_areas(self.url)}
         self.assertIn("w2", ids)
-        self.assertEqual(len(ids), 11)
+        self.assertIn("test", ids)  # the demo camera's own area
+        self.assertEqual(len(ids), 14)
 
     def test_published_count_goes_live_on_the_student_feed(self):
         publisher = CountPublisher("w2", api_url=self.url)

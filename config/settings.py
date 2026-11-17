@@ -3,6 +3,11 @@
 MODEL_PATH = "yolo11n.pt"  # Local weights, downloaded by Ultralytics if missing.
 CONFIDENCE_THRESHOLD = 0.5  # Minimum model confidence required to count a person.
 PERSON_CLASS_ID = 0  # Person in the pretrained COCO class list.
+# Duplicate boxes: YOLO merges boxes overlapping more than IOU_THRESHOLD (its default
+# 0.7 left "half person + whole person" pairs); a box at least NESTED_OVERLAP inside a
+# more confident box is also treated as the same person (detection/dedupe.py).
+IOU_THRESHOLD = 0.45
+NESTED_OVERLAP = 0.8
 
 # Requested webcam resolution; cameras may select the nearest supported mode.
 CAMERA_WIDTH = 1280
@@ -16,4 +21,4 @@ CROWD_HIGH_THRESHOLD = 15
 # Publishing live counts to the Quiet Spot backend (see BACKEND.md).
 API_URL = "http://localhost:8000"  # Where `uvicorn backend.main:app` listens.
 PUBLISH_INTERVAL_S = 3.0  # Seconds between counts sent to the backend.
-SMOOTHING_WINDOW = 5  # Frames in the rolling median that steadies the count.
+SMOOTHING_WINDOW = 31  # Frames in the rolling median (~1-2 s of video) that steadies the count.
