@@ -101,18 +101,21 @@ def make_detector(confidence: float, video: str | None = None):
     return TiledDetector(PersonDetector(confidence=confidence), *DEMO2_TILES), None
 
 
-def make_publisher(area_id: str, api_url: str, cloud_url: str | None = None, cloud_key: str | None = None):
+def make_publisher(area_id: str, api_url: str, cloud_url: str | None = None,
+                   cloud_key: str | None = None, *, local_key: str | None = None):
     """Counts go to the laptop's backend, and also to the cloud copy (Render) if given."""
-    local = CountPublisher(area_id, api_url=api_url)
+    local = CountPublisher(area_id, api_url=api_url, api_key=local_key)
     if not cloud_url:
         return local
-    return PublisherGroup([local, CountPublisher(area_id, api_url=cloud_url, api_key=cloud_key, timeout=5.0)])
+    cloud = CountPublisher(area_id, api_url=cloud_url, api_key=cloud_key, timeout=5.0)
+    return PublisherGroup([cloud, local])
 
 
 def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, stream,
                      moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
                      high_threshold: int = CROWD_HIGH_THRESHOLD,
-                     cloud_url: str | None = None, cloud_key: str | None = None):
+                     cloud_url: str | None = None, cloud_key: str | None = None,
+                     local_key: str | None = None):
     """Run YOLO on a looping clip in the background as a second camera (Demo 2).
 
     Loads its own model copy, counts people on overlapping tiles (the clip is a
@@ -123,7 +126,7 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
 
     detector, zones = make_detector(DEMO2_CONFIDENCE, video)
     classifier = CrowdClassifier(moderate_threshold, high_threshold)
-    publisher = make_publisher(area_id, api_url, cloud_url, cloud_key)
+    publisher = make_publisher(area_id, api_url, cloud_url, cloud_key, local_key=local_key)
     stop = threading.Event()
 
     def loop():
@@ -305,7 +308,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--area",
-        help="Study area this camera covers, e.g. w2. Publishes the live count to the backend.",
+        help="Study area this camera covers, e.g. w2. With --cloud, defaults to test (Demo 1).",
     )
     parser.add_argument(
         "--api", default=API_URL,
@@ -349,6 +352,8 @@ def main(argv=None):
             parser.error("--cloud must be the https:// link of the hosted site")
         if not args.cloud_key:
             parser.error("--cloud needs --cloud-key (the same secret set as QS_CAMERA_KEY on Render)")
+        if args.area is None:
+            args.area = "test"
     if args.video and not Path(args.video).is_file():
         parser.error(f"can't find the video file '{args.video}'")
     if args.serve:
@@ -368,6 +373,7 @@ def main(argv=None):
         for area in areas:
             print(f"{area['id']:>4}  {area['building']} - {area['name']} (capacity {area['capacity']})")
         return 0
+    local_key = os.environ.get("QS_CAMERA_KEY") if args.serve else None
     publisher = None
     if args.area:
         try:
@@ -379,7 +385,7 @@ def main(argv=None):
         except RuntimeError as error:
             # Keep the camera usable offline; the overlay shows the backend status.
             print(f"Warning: {error}", file=sys.stderr)
-        publisher = make_publisher(args.area, args.api, args.cloud, args.cloud_key)
+        publisher = make_publisher(args.area, args.api, args.cloud, args.cloud_key, local_key=local_key)
     tunnel = None
     if args.public:
         tunnel = QuickTunnel(port=8000)
@@ -392,7 +398,7 @@ def main(argv=None):
         print(f"Public student page: {url}  (QR code on the admin page; admin and video stay private)")
     if args.cloud:
         tunnel_state.public_url = args.cloud  # the fixed link is what judges should scan
-        print(f"Also sending counts to {args.cloud} (fixed link, shown as the QR code on the admin page)")
+        print(f"Sending counts to {args.cloud}. The preview shows Render's publishing status.")
     demo2 = None
     if args.demo2:
         try:
@@ -401,7 +407,7 @@ def main(argv=None):
                 args.demo2, args.demo2_area, args.api, args.demo2_speed,
                 stream=frame_buffer.for_feed("2") if args.serve else None,
                 moderate_threshold=args.moderate_threshold, high_threshold=args.high_threshold,
-                cloud_url=args.cloud, cloud_key=args.cloud_key,
+                cloud_url=args.cloud, cloud_key=args.cloud_key, local_key=local_key,
             )
         except RuntimeError as error:
             print(f"Warning: Demo 2 didn't start: {error}", file=sys.stderr)

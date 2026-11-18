@@ -185,6 +185,21 @@ Then open two browser tabs:
 
 Stop with Ctrl+C in the terminal. Leave out `--no-window` to also get the OpenCV window (which shows `Live -> w2` in green while counts reach the backend).
 
+### Show Demo 1 on Render
+
+Copy the service's HTTPS URL and its `QS_CAMERA_KEY` from Render's **Environment** tab. On the camera laptop, run:
+
+```powershell
+python app.py --serve --no-window --cloud "https://YOUR-SERVICE.onrender.com" --cloud-key (Read-Host "Render camera key")
+```
+
+`--cloud` defaults to the Demo 1 camera ID (`test`). The local admin page at
+<http://localhost:8000/detect.html> shows the video and Render publishing status.
+The Render home page polls for updates every three seconds and shows Demo 1
+online while its latest detection is at most 60 seconds old. Only counts,
+confidence and timestamps are published. Keep the camera command running
+during the demo.
+
 ### Share it with phones (`--public`)
 
 ```bash

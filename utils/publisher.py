@@ -42,7 +42,7 @@ class CountPublisher:
         self.timeout = timeout
         self.api_key = api_key  # sent as X-QS-Key when posting to a public host like Render
         self._lock = threading.Lock()
-        self._latest = None  # (count, avg_confidence) waiting to be sent
+        self._latest = None
         self._stop = threading.Event()
         self._thread = None
         self.sent = 0
@@ -51,8 +51,11 @@ class CountPublisher:
 
     def update(self, count: int, avg_confidence: float | None = None):
         """Record the newest count; the background thread sends it on its next tick."""
+        reading = {"count": count, "timestamp": int(time.time())}
+        if avg_confidence is not None:
+            reading["avg_conf"] = round(min(1.0, max(0.0, avg_confidence)), 3)
         with self._lock:
-            self._latest = (count, avg_confidence)
+            self._latest = reading
 
     def send_once(self) -> bool:
         """Send the newest count now. Returns True on success; never raises."""
@@ -60,12 +63,8 @@ class CountPublisher:
             latest = self._latest
         if latest is None:
             return False
-        count, avg_confidence = latest
-        body = {"count": count}
-        if avg_confidence is not None:
-            body["avg_conf"] = round(min(1.0, max(0.0, avg_confidence)), 3)
         request = urllib.request.Request(
-            self.url, data=json.dumps(body).encode(), method="POST",
+            self.url, data=json.dumps(latest).encode(), method="POST",
             headers={"Content-Type": "application/json", **({"X-QS-Key": self.api_key} if self.api_key else {})},
         )
         try:
@@ -138,7 +137,7 @@ class PublisherGroup:
     """Send the same counts to several backends (the laptop's own and a cloud copy).
 
     Looks like one CountPublisher to the camera loop; the overlay shows the first
-    (local) publisher's status.
+    publisher's status.
     """
 
     def __init__(self, publishers):

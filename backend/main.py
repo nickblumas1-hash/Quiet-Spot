@@ -37,6 +37,7 @@ except ImportError:
 
 TZ = ZoneInfo("America/Toronto")
 LIVE_WINDOW_S = 60          # a camera reading this recent makes an area "live"
+CAMERA_CLOCK_SKEW_S = 10    # tolerate a laptop clock running slightly ahead
 HISTORY_POINTS = 24         # sparkline length the frontend expects
 BUCKET_S = SLOT_MIN * 60    # 5-minute buckets
 SEED_DAYS = 21              # synthetic history: three of each weekday for "usual" levels
@@ -65,6 +66,7 @@ _ADMIN_ONLY_PATHS = {
 # On a public host (Render), only the camera laptop may post counts: it sends this
 # shared secret in an X-QS-Key header. Unset (the laptop's own backend) = no check.
 CAMERA_KEY = os.environ.get("QS_CAMERA_KEY") or None
+ON_RENDER = os.environ.get("RENDER") == "true"
 _READINGS_PATH = re.compile(r"^/api/areas/[\w-]+/readings$")
 
 
@@ -73,7 +75,7 @@ def has_camera_key(request: Request) -> bool:
 
 
 def is_public_request(request: Request) -> bool:
-    return any(header in request.headers for header in _TUNNEL_HEADERS)
+    return ON_RENDER or any(header in request.headers for header in _TUNNEL_HEADERS)
 
 
 @app.middleware("http")
@@ -189,7 +191,7 @@ def area_state(conn, area_id: str, now: int) -> dict:
 
     cam = conn.execute(
         "SELECT count, avg_conf, ts FROM readings WHERE area_id=? AND source='camera' "
-        "ORDER BY ts DESC LIMIT 1", (area_id,)
+        "ORDER BY ts DESC, id DESC LIMIT 1", (area_id,)
     ).fetchone()
     live = bool(cam and now - cam["ts"] <= LIVE_WINDOW_S)
     if live:
@@ -277,6 +279,7 @@ def quietest_later(conn, area_id: str, now: int):
 class Reading(BaseModel):
     count: int = Field(ge=0, le=2000)
     avg_conf: float | None = Field(default=None, ge=0, le=1)
+    timestamp: int | None = Field(default=None, ge=1, strict=True, description="Unix seconds at detection")
 
 
 @app.on_event("startup")
@@ -388,10 +391,15 @@ def post_reading(area_id: str, reading: Reading, request: Request):
         raise HTTPException(403, "Wrong or missing camera key")
     if area_id not in AREAS:
         raise HTTPException(404, "Unknown area")
+    now = int(time.time())
+    timestamp = now if reading.timestamp is None else reading.timestamp
+    if timestamp > now + CAMERA_CLOCK_SKEW_S:
+        raise HTTPException(422, "Camera timestamp is ahead of the server clock")
+    timestamp = min(timestamp, now)
     with db.connect() as conn:
         conn.execute(
             "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?, 'camera')",
-            (area_id, int(time.time()), reading.count, reading.avg_conf),
+            (area_id, timestamp, reading.count, reading.avg_conf),
         )
     return {"ok": True, "area_id": area_id, "count": reading.count}
 
