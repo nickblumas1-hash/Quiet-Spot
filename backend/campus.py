@@ -20,6 +20,9 @@ CAMPUS = [
     {"id": "taylor", "name": "Taylor Library", "areas": [
         {"id": "t1", "name": "Whole library", "floor": "", "capacity": 140, "base": .6},
     ]},
+    {"id": "pab", "name": "Physics and Astronomy Building (PAB)", "areas": [
+        {"id": "p1", "name": "Whole building", "floor": "", "capacity": 70, "base": .5},
+    ]},
     {"id": "ncb", "name": "North Campus Building", "areas": [
         {"id": "n1", "name": "Whole building", "floor": "", "capacity": 80, "base": .45},
     ]},
@@ -51,6 +54,12 @@ CAMPUS = [
     ]},
     {"id": "music", "name": "Music Library", "areas": [
         {"id": "m1", "name": "Floor 1", "floor": "", "capacity": 50, "base": .14},
+    ]},
+    {"id": "fims", "name": "FIMS/Nursing Building", "areas": [
+        {"id": "f1", "name": "Whole building", "floor": "", "capacity": 80, "base": .55},
+    ]},
+    {"id": "hsb", "name": "Health Sciences Building (HSB)", "areas": [
+        {"id": "hs1", "name": "Whole building", "floor": "", "capacity": 90, "base": .6},
     ]},
     {"id": "law", "name": "Law Library", "areas": [
         {"id": "l1", "name": "Whole library", "floor": "", "capacity": 120, "base": .25},

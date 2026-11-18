@@ -65,6 +65,9 @@ main{padding-bottom:128px}
 .pin i{width:.65em;height:.65em;border-radius:50%;background:#9A90AA;flex:none}
 .pin.low i{background:var(--low-bar)} .pin.mid i{background:var(--mid-bar)} .pin.high i{background:var(--high-bar)}
 .pin span{font-weight:600;color:var(--ink-2)}
+.pin .nm{font-weight:inherit}
+/* two-line tag (e.g. FIMS/ over Nursing) so it fits beside a road */
+.pin.stack{border-radius:.9em;padding-top:.3em;padding-bottom:.3em;line-height:1.15;align-items:center}
 .pin[aria-pressed="true"]{transform:translate(-50%,-50%) scale(1.08);box-shadow:0 0 0 3px #fff,0 0 0 6px rgba(255,255,255,.35)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;opacity:.9;padding:10px 8px 0}
 .legend b{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
@@ -200,8 +203,8 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
         <text class="lbl" dy="-5"><textPath href="#pMiddlesex" startOffset="34%">MIDDLESEX DR</textPath></text>
         <text class="lbl" dy="-5"><textPath href="#lPerth" startOffset="50%" text-anchor="middle">PERTH DR</textPath></text>
         <text class="lbl" dy="-5"><textPath href="#pUniversity" startOffset="76%" text-anchor="middle">UNIVERSITY DR</textPath></text>
-        <text class="lbl" dy="11"><textPath href="#pLambton" startOffset="44%" text-anchor="middle">LAMBTON DR</textPath></text>
-        <text class="lbl" dy="-5"><textPath href="#pHuron" startOffset="50%" text-anchor="middle">HURON DR</textPath></text>
+        <text class="lbl" dy="11"><textPath href="#pLambton" startOffset="87%" text-anchor="middle">LAMBTON DR</textPath></text>
+        <text class="lbl" dy="10"><textPath href="#pHuron" startOffset="30%" text-anchor="middle">HURON DR</textPath></text>
         <text class="lbl" dy="11"><textPath href="#pAziz" startOffset="62%" text-anchor="middle">PHILIP AZIZ AVE</textPath></text>
         <text class="lbl water" dy="3"><textPath href="#lRiver" startOffset="50%" text-anchor="middle">Thames River</textPath></text>
       </svg>
@@ -261,6 +264,9 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     entre:      {x: 12.5, y: 40.6, short: "Entrep."},
     law:        {x: 11.1, y: 48.5, short: "Law"},
     taylor:     {x: 40.6, y: 6.7, short: "Taylor"},
+    pab:        {x: 37.5, y: 14.5, short: "PAB"},
+    fims:       {x: 34.6, y: 62.5, short: "FIMS/\nNursing"},
+    hsb:        {x: 33.6, y: 70.2, short: "HSB"},
     ncb:        {x: 76.7, y: 7.3, short: "NCB"},
     uc:         {x: 40.6, y: 31.5, short: "UC"},
     somerville: {x: 39.3, y: 40.3, short: "Somerville"},
@@ -362,7 +368,9 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
       pin.type = "button"; pin.className = "pin"; pin.dataset.id = b.id;
       pin.style.left = place.x + "%"; pin.style.top = place.y + "%";
       pin.setAttribute("aria-pressed", "false");
-      pin.innerHTML = `<i></i>${esc(place.short)} <span></span>`;
+      const lines = place.short.split("\n");
+      if (lines.length > 1) pin.classList.add("stack");
+      pin.innerHTML = `<i></i><b class="nm">${lines.map(esc).join("<br>")}</b> <span class="pct"></span>`;
       pin.onclick = () => openDetail(b.id);
       map.appendChild(pin);
     }
@@ -385,8 +393,8 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
       }
       const pin = document.querySelector(`.pin[data-id="${CSS.escape(b.id)}"]`);
       if (pin) {
-        pin.className = `pin ${lv.key}`;
-        pin.querySelector("span").textContent = avg == null ? "" : `${avg}%`;
+        pin.className = `pin ${lv.key}${pin.classList.contains("stack") ? " stack" : ""}`;
+        pin.querySelector(".pct").textContent = avg == null ? "" : `${avg}%`;
         pin.setAttribute("aria-pressed", String(selected === b.id));
         pin.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}`);
       }
