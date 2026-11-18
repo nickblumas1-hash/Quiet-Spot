@@ -1,6 +1,0 @@
-# Just the website (user view + API) for hosting on Render. No YOLO/OpenCV/PyTorch:
-# the camera laptop runs those and only sends head counts up.
-fastapi>=0.110
-uvicorn[standard]>=0.29
-tzdata
-segno
