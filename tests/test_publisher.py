@@ -131,7 +131,7 @@ class BackendIntegrationTests(unittest.TestCase):
         ids = {area["id"] for area in fetch_areas(self.url)}
         self.assertIn("w2", ids)
         self.assertIn("test", ids)  # the demo camera's own area
-        self.assertEqual(len(ids), 28)
+        self.assertEqual(len(ids), 31)
 
     def test_published_count_goes_live_on_the_student_feed(self):
         publisher = CountPublisher("w2", api_url=self.url)
