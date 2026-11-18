@@ -75,8 +75,17 @@
     .qs-live{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--high,#c0392b);
       animation:qs-pulse 1.6s ease-in-out infinite}
     .qs-hint{display:block;margin-top:6px;font-size:12px;color:var(--muted,#646a66)}
-    @keyframes qs-pulse{50%{opacity:.45}}`;
+    @keyframes qs-pulse{50%{opacity:.45}}
+    /* The header's .bar padding wiped out the page's side margins; restore them so the
+       logo and toggle line up with the content and with the admin page. */
+    header .wrap.bar{padding-left:16px;padding-right:16px}
+    @media(min-width:768px){header .wrap.bar{padding-left:32px;padding-right:32px}}`;
   document.head.appendChild(css);
+
+  // The page's intro says counts update every 30 seconds; with the backend it's every 3.
+  document.querySelectorAll(".intro p, main p").forEach(p => {
+    if (p.textContent.includes("every 30 seconds")) p.textContent = p.textContent.replace("every 30 seconds", "every few seconds");
+  });
 
   refresh();
   setInterval(refresh, 3000);

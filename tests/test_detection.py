@@ -47,7 +47,7 @@ class DetectorTests(unittest.TestCase):
             PersonDetection((15, 25, 55, 95), 0.5),
         ])
         self.model.predict.assert_called_once_with(
-            source=self.frame, classes=[0], conf=0.5, verbose=False
+            source=self.frame, classes=[0], conf=0.5, iou=0.45, verbose=False
         )
 
     def test_custom_threshold(self):

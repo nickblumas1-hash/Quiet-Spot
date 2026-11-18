@@ -1,0 +1,8 @@
+{
+  "about": "Counting zones for library.mp4 (fractions of the frame: left, top, right, bottom). Only people inside these boxes are counted, so glass, reflections and other floors are ignored.",
+  "zones": [
+    {"name": "Lower-left study area", "box": [0.0, 0.648, 0.1875, 0.944]},
+    {"name": "Middle study area", "box": [0.354, 0.463, 0.604, 0.741]},
+    {"name": "Right study area", "box": [0.724, 0.370, 0.896, 0.583]}
+  ]
+}

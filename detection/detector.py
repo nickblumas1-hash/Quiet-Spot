@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from config.settings import CONFIDENCE_THRESHOLD, MODEL_PATH, PERSON_CLASS_ID
+from config.settings import CONFIDENCE_THRESHOLD, IOU_THRESHOLD, MODEL_PATH, PERSON_CLASS_ID
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,7 @@ class PersonDetector:
                 source=frame,
                 classes=[PERSON_CLASS_ID],
                 conf=self.confidence,
+                iou=IOU_THRESHOLD,  # Merge overlapping boxes more readily than YOLO's 0.7 default.
                 verbose=False,
             )
             people = []

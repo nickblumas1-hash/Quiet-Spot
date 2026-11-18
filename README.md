@@ -169,3 +169,41 @@ dashboard FPS, and preview checks without a webcam or model download:
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Run the full demo (YOLO camera + live student page)
+
+One command starts the backend and the YOLO camera, and publishes the live count for one study area:
+
+```bash
+python app.py --serve --area w2 --no-window
+```
+
+Then open two browser tabs:
+
+- http://localhost:8000/detect.html — the admin page shows YOLO's live video with boxes, plus its count, confidence and FPS. The browser camera is switched off while YOLO runs and comes back when you stop it.
+- http://localhost:8000 — the *Weldon Library · Group study tables* card shows the camera's count with a **● Live camera** badge.
+
+Stop with Ctrl+C in the terminal. Leave out `--no-window` to also get the OpenCV window (which shows `Live -> w2` in green while counts reach the backend).
+
+### Share it with phones (`--public`)
+
+```bash
+python app.py --serve --area w2 --no-window --public
+```
+
+This prints a public `https://….trycloudflare.com` link and shows its QR code on the admin page. Anyone can open it on their phone, on any network. **Only the student page is public:** the admin page, the video stream and sending counts are blocked for anyone coming through the link, so video never leaves the laptop. The link changes every run and closes when you stop the app.
+
+One-time setup: `winget install Cloudflare.cloudflared` (Mac: `brew install cloudflared`), then open a new terminal.
+
+| Option | What it does |
+| --- | --- |
+| `--area w2` | Study area this camera covers; publishes the count every 3 s. Omit it to run the camera on its own, as before. |
+| `--serve` | Starts the backend in the same process. Without it, run `uvicorn backend.main:app --reload` in another terminal. |
+| `--no-window` | Skips the OpenCV window; watch the boxed video on the admin page instead (needs `--serve`). |
+| `--public` | Shares the student page at a public https link with a QR code (needs `--serve` and cloudflared). |
+| `--list-areas` | Prints every area id (`w1`–`w4`, `t1`, `t2`, `u1`, `u2`, `l1`, `l2`, `m1`) and exits. |
+| `--api URL` | Publish to a backend elsewhere, e.g. a teammate's laptop or a hosted URL. |
+
+The count is a rolling median of the last 5 frames (`SMOOTHING_WINDOW` in `config/settings.py`), so a single missed detection doesn't make the live number flicker. Only counts leave the laptop; video frames never do.
+
+Run the new tests with `python -m unittest tests.test_smoother tests.test_publisher tests.test_stream tests.test_public`.

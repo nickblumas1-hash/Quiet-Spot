@@ -1,0 +1,15 @@
+# Render blueprint for the hosted Quiet Spot user view (fixed link for judges).
+# The camera laptop keeps running YOLO and posts counts here with --cloud.
+services:
+  - type: web
+    name: quiet-spot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: QS_CAMERA_KEY
+        generateValue: true   # copy it from Render's Environment tab into --cloud-key
