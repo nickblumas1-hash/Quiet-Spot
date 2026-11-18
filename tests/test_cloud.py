@@ -95,12 +95,14 @@ class CloudPublishingTests(unittest.TestCase):
             patch.dict("os.environ", {"QS_CAMERA_KEY": "camera-key"}),
             patch.object(app, "start_backend_in_background"),
             patch.object(app, "fetch_areas", return_value=[area]),
+            patch.object(app, "start_demo2_feed") as demo2,
             patch.object(app, "run_preview") as preview,
             patch.object(app.tunnel_state, "public_url", None),
             patch("builtins.print"),
         ):
             self.assertEqual(app.main(["--serve", "--no-window", "--cloud", "https://example.onrender.com"]), 0)
         self.assertEqual(preview.call_args.kwargs["area_id"], "test")
+        self.assertEqual(demo2.call_args.args[:2], (str(app.DEMO2_VIDEO), "test2"))
         cloud, local = preview.call_args.args[4].publishers
         self.assertEqual((cloud.area_id, cloud.api_key), ("test", "camera-key"))
         self.assertEqual((local.area_id, local.api_key), ("test", "camera-key"))

@@ -118,6 +118,18 @@ class StreamEndpointTests(unittest.TestCase):
         self.assertIn(b"Content-Type: image/jpeg", first)
         self.assertIn(FAKE_JPEG, first)
 
+    def test_original_stream_returns_the_unannotated_frame_for_the_selected_feed(self):
+        from utils import frame_buffer
+
+        self.frames.publish(FAKE_JPEG, {}, original_jpeg=b"first-feed")
+        frame_buffer.for_feed("2").publish(FAKE_JPEG, {}, original_jpeg=b"second-feed")
+        with self.client.stream("GET", "/api/stream?feed=2&view=original") as response:
+            self.assertEqual(response.status_code, 200)
+            body = next(response.iter_bytes())
+        self.assertIn(b"second-feed", body)
+        self.assertNotIn(FAKE_JPEG, body)
+        self.assertNotIn(b"first-feed", body)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,6 +68,7 @@ def draw_publish_status(frame, text: str, ok: bool):
 
 DEMO2_CONFIDENCE = 0.25  # Far-away people in a wide clip score lower; tiles + dedupe keep it honest.
 DEMO2_TILES = (2, 2)
+DEMO2_VIDEO = Path(__file__).resolve().parent / "demo_videos" / "library.mp4"
 ZONE_CONFIDENCE = 0.3    # Inside counting zones: tuned on demo_videos/library.mp4 (7 people, ~0.3 average error).
 
 
@@ -124,7 +125,6 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
     """
     import threading
 
-    detector, zones = make_detector(DEMO2_CONFIDENCE, video)
     classifier = CrowdClassifier(moderate_threshold, high_threshold)
     publisher = make_publisher(area_id, api_url, cloud_url, cloud_key, local_key=local_key)
     stop = threading.Event()
@@ -133,6 +133,7 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
         counter, smoother = PeopleCounter(), CountSmoother(SMOOTHING_WINDOW)
         fps, last = 0.0, time.monotonic()
         try:
+            detector, zones = make_detector(DEMO2_CONFIDENCE, video)
             with VideoFileSource(video, speed=speed) as source:
                 publisher.start()
                 while not stop.is_set():
@@ -158,7 +159,7 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
                                 "confidences": [round(p.confidence, 3) for p in people],
                                 "crowd_level": crowd_level, "area_id": area_id,
                                 "fps": round(fps, 1), "model": "YOLO11n", "source": "video",
-                            })
+                            }, original_jpeg=encode_for_stream(frame))
         except Exception as error:  # Keep Demo 1 running even if the clip fails.
             print(f"Demo 2 stopped: {error}", file=sys.stderr)
         finally:
@@ -245,7 +246,7 @@ def run_preview(
                             "area_id": area_id,
                             "fps": round(fps, 1),
                             "model": "YOLO11n",
-                        })
+                        }, original_jpeg=encode_for_stream(frame))
                 if dashboard is None:
                     continue  # Headless: stop with Ctrl+C in the terminal.
                 # Jacob's dashboard draws the boxes, count and measured FPS in the window.
@@ -290,9 +291,14 @@ def main(argv=None):
         "--cloud-key", default=os.environ.get("QS_CAMERA_KEY"),
         help="Secret that lets this laptop post counts to --cloud (default: the QS_CAMERA_KEY variable).",
     )
-    parser.add_argument(
+    demo2_options = parser.add_mutually_exclusive_group()
+    demo2_options.add_argument(
         "--demo2",
-        help="Also run a recorded clip as a second camera (Demo 2), looping, next to the webcam.",
+        help="Use this looping clip for Demo 2. The Render demo defaults to demo_videos/library.mp4.",
+    )
+    demo2_options.add_argument(
+        "--no-demo2", action="store_true",
+        help="Run the Render demo without its bundled Demo 2 clip.",
     )
     parser.add_argument(
         "--demo2-area", default="test2",
@@ -354,6 +360,11 @@ def main(argv=None):
             parser.error("--cloud needs --cloud-key (the same secret set as QS_CAMERA_KEY on Render)")
         if args.area is None:
             args.area = "test"
+        if (
+            args.serve and args.area == "test" and not args.video
+            and not args.demo2 and not args.no_demo2 and DEMO2_VIDEO.is_file()
+        ):
+            args.demo2 = str(DEMO2_VIDEO)
     if args.video and not Path(args.video).is_file():
         parser.error(f"can't find the video file '{args.video}'")
     if args.serve:

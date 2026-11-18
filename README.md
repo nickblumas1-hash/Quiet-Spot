@@ -193,8 +193,13 @@ Copy the service's HTTPS URL and its `QS_CAMERA_KEY` from Render's **Environment
 python app.py --serve --no-window --cloud "https://YOUR-SERVICE.onrender.com" --cloud-key (Read-Host "Render camera key")
 ```
 
-`--cloud` defaults to the Demo 1 camera ID (`test`). The local admin page at
-<http://localhost:8000/detect.html> shows the video and Render publishing status.
+`--cloud` defaults to the Demo 1 camera ID (`test`). With `--serve`, it also
+starts the bundled Demo 2 video. Use `--demo2 path/to/clip.mp4` for a different
+clip or `--no-demo2` to run only the webcam.
+
+Open <http://localhost:8000/detect.html> to switch between the feeds, compare
+the original and processed video side by side, and see Render publishing status.
+The selected preview is local. Both running feeds keep sending counts.
 The Render home page polls for updates every three seconds and shows Demo 1
 online while its latest detection is at most 60 seconds old. Only counts,
 confidence and timestamps are published. Keep the camera command running

@@ -1,13 +1,12 @@
 /* Quiet Spot – admin/camera view add-on.
- * Loaded after detect.html's inline script; detect.html itself is unchanged.
+ * Loaded after detect.html's inline script.
  *
  * Browser-camera mode (Jacob's original): pick the area this camera covers and
  * the people count is sent to the backend (POST /api/areas/{id}/readings).
  *
  * YOLO mode: when app.py runs with --serve, this page shows YOLO's boxed video
- * (GET /api/stream) and its stats (GET /api/camera) instead, hides the controls
- * that only apply to the browser camera, and shows the same busyness score as
- * the student page. app.py publishes those counts itself.
+ * (GET /api/stream), feed controls and stats (GET /api/camera). app.py
+ * publishes those counts itself.
  *
  * Only counts leave the browser; frames never do.
  */
@@ -56,13 +55,6 @@
       if (adminLink) adminLink.textContent = "Admin";
     }
   })();
-
-  // Toolbar note shown instead of the browser-camera controls while YOLO runs.
-  const toolbar = $(".toolbar");
-  const modeNote = document.createElement("p");
-  modeNote.className = "qs-mode";
-  modeNote.textContent = "Showing the YOLO camera from app.py. Stop it with Ctrl+C to use this browser's camera instead.";
-  toolbar?.prepend(modeNote);
 
   // The browser-camera settings (room capacity, minimum confidence) don't apply to YOLO.
   const capInput = $("#cap");
@@ -145,53 +137,73 @@
   const fpsLabel = $("#fps");
   const levelEl = $("#level");
   const capLabel = $("#capLabel");
+  const feedBar = $("#qs-feeds");
+  const feedButtons = [...feedBar.querySelectorAll("button")];
+  const originalView = $("#origView");
+  const originalStage = $("#origStage");
   let yoloImg = null;
-  let feed = store.get("qs-feed") || "1";   // which camera the video panel shows (Demo 1 / Demo 2)
-  let feedBar = null;
-  const streamUrl = () => `${API}/api/stream?feed=${feed}&t=${Date.now()}`;
+  let originalImg = null;
+  let feed = store.get("qs-feed") === "2" ? "2" : "1";
 
-  // Demo 1 / Demo 2 switch above the video, shown only while more than one feed runs.
-  function renderFeeds(s) {
-    const feeds = (s.feeds || []).slice().sort();
-    if (feeds.length < 2) { feedBar?.remove(); feedBar = null; return; }
-    if (!feedBar) {
-      feedBar = document.createElement("div");
-      feedBar.className = "qs-feeds";
-      feedBar.setAttribute("role", "group");
-      feedBar.setAttribute("aria-label", "Camera feed");
-      const view = stage?.closest(".view") || stage;
-      view?.parentElement?.insertBefore(feedBar, view);
+  function updateFeedButtons(feeds) {
+    for (const button of feedButtons) {
+      const id = button.dataset.feed;
+      button.setAttribute("aria-pressed", String(id === feed));
+      if (feeds) button.disabled = !feeds.includes(id);
+      button.title = button.disabled ? "This feed is offline or starting" : "";
     }
-    const key = feeds.join(",");
-    if (feedBar.dataset.key !== key) {
-      feedBar.dataset.key = key;
-      feedBar.innerHTML = feeds.map(f => `<button type="button" data-feed="${f}">Demo ${f}<span>${f === "1" ? "Camera" : "Video"}</span></button>`).join("");
-      feedBar.querySelectorAll("button").forEach(b => b.onclick = () => switchFeed(b.dataset.feed));
+  }
+
+  function setStream(image, view) {
+    if (image.dataset.feed === feed) return;
+    image.dataset.feed = feed;
+    image.src = `${API}/api/stream?feed=${feed}&view=${view}&t=${Date.now()}`;
+  }
+
+  function clearOriginal() {
+    originalImg?.removeAttribute("src");
+    originalImg?.remove();
+    originalImg = null;
+  }
+
+  function updateOriginal() {
+    if (!yolo) return;
+    if (originalView.hidden) { clearOriginal(); return; }
+    if (!originalImg) {
+      originalImg = document.createElement("img");
+      originalImg.alt = "Original camera feed without detection boxes";
+      originalStage.appendChild(originalImg);
     }
-    feedBar.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.feed === feed)));
+    setStream(originalImg, "original");
   }
 
   function switchFeed(next) {
     if (next === feed) return;
     feed = next;
     store.set("qs-feed", feed, true);
-    if (yoloImg) yoloImg.src = streamUrl();
+    updateFeedButtons();
+    if (yoloImg) setStream(yoloImg, "processed");
+    updateOriginal();
     pollYolo();
   }
+  for (const button of feedButtons) button.onclick = () => switchFeed(button.dataset.feed);
+  $("#viewBtn").addEventListener("click", updateOriginal);
 
   function enterYolo(s) {
     yolo = true;
     document.body.classList.add("qs-yolo");
+    feedBar.hidden = false;
     try { if (typeof stopAll === "function") stopAll(); } catch (e) {}  // free the browser camera
+    originalStage.replaceChildren();
     yoloImg = yoloImg || document.getElementById("qs-yolo");  // the server may have sent it already
-    if (yoloImg && feed !== "1" && !yoloImg.src.includes(`feed=${feed}`)) yoloImg.src = streamUrl();
     if (!yoloImg) {
       yoloImg = document.createElement("img");
       yoloImg.id = "qs-yolo";
       yoloImg.alt = "YOLO11n live view with a box around each detected person";
-      yoloImg.src = streamUrl();
       stage?.appendChild(yoloImg);
     }
+    setStream(yoloImg, "processed");
+    updateOriginal();
     if (canvas) canvas.style.visibility = "hidden";
     if (empty) empty.style.display = "none";
     if (camBtn) camBtn.disabled = true;
@@ -202,8 +214,11 @@
   function exitYolo() {
     yolo = false;
     document.body.classList.remove("qs-yolo");
+    feedBar.hidden = true;
+    yoloImg?.removeAttribute("src");
     yoloImg?.remove();
     yoloImg = null;
+    clearOriginal();
     if (canvas) canvas.style.visibility = "";
     if (empty) empty.style.display = "";
     if (camBtn) camBtn.disabled = false;
@@ -233,29 +248,28 @@
     if (fpsLabel) fpsLabel.textContent = `${Math.round(s.fps || 0)} fps`;
     const where = area ? `${area.building}, ${area.name}` : areaLabel(s.area_id);
     pageStatus?.("ready", `Camera live: ${where}`);
-    if (optionFor(s.area_id)) sel.value = s.area_id;
+    sel.value = optionFor(s.area_id) ? s.area_id : "";
     setNote(s.area_id ? `YOLO is sending counts for ${where}` : "YOLO is running without --area, so no counts are sent", !!s.area_id);
     store.set(MEMORY_KEY, {area_id: s.area_id, where, t: Date.now()}, true);
   }
 
   async function pollYolo() {
+    const requested = feed;
     try {
-      let r = await fetch(`${API}/api/camera?feed=${feed}`, {cache: "no-store"});
-      let s = r.ok ? await r.json() : {active: false};
+      const r = await fetch(`${API}/api/camera?feed=${requested}`, {cache: "no-store"});
+      const s = r.ok ? await r.json() : {active: false};
+      if (requested !== feed) return;
+      updateFeedButtons(s.feeds || []);
       // The chosen feed stopped but another is running: show that one instead.
-      if (!s.active && (s.feeds || []).length) {
-        feed = s.feeds[0];
-        store.set("qs-feed", feed, true);
-        if (yoloImg) yoloImg.src = streamUrl();
-        r = await fetch(`${API}/api/camera?feed=${feed}`, {cache: "no-store"});
-        s = r.ok ? await r.json() : {active: false};
+      if (!s.active) {
+        const available = s.feeds?.find(id => id !== requested);
+        if (available) { switchFeed(available); return; }
       }
-      renderFeeds(s);
       if (s.active && !yolo) enterYolo(s);
       else if (!s.active && yolo) exitYolo();
       else if (yolo) applyYolo(s);
     } catch (e) {
-      if (yolo) exitYolo();
+      if (yolo && requested === feed) exitYolo();
     }
   }
 
@@ -282,7 +296,7 @@
         shareCard.querySelector(".qs-copy").onclick = async e => {
           try { await navigator.clipboard.writeText(s.url); e.target.textContent = "Link copied"; } catch (err) {}
         };
-        aside ? aside.prepend(shareCard) : document.body.appendChild(shareCard);
+        (aside || document.body).appendChild(shareCard);
       } else if (!s.url && shareCard) {
         shareCard.remove();
         shareCard = null;

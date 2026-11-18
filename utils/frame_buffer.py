@@ -1,4 +1,4 @@
-"""Share YOLO's latest annotated frame and stats with the backend's admin stream.
+"""Share YOLO's latest video frames and stats with the backend's admin stream.
 
 The camera loop and the web server run in the same process when app.py is
 started with --serve. The loop writes here; the backend's /api/stream and
@@ -15,25 +15,30 @@ class FrameBuffer:
     def __init__(self):
         self._condition = threading.Condition()
         self._jpeg = None
+        self._original_jpeg = None
         self._stats = {}
         self._seq = 0
         self._updated_at = None
 
-    def publish(self, jpeg: bytes, stats: dict):
+    def publish(self, jpeg: bytes, stats: dict, *, original_jpeg: bytes | None = None):
         """Store a new frame and wake every stream waiting for one."""
         with self._condition:
             self._jpeg = jpeg
+            self._original_jpeg = original_jpeg
             self._stats = dict(stats)
             self._seq += 1
             self._updated_at = time.monotonic()
             self._condition.notify_all()
 
-    def wait_for_frame(self, after_seq: int, timeout: float = 2.0):
+    def wait_for_frame(self, after_seq: int, timeout: float = 2.0, *, original: bool = False):
         """Return (seq, jpeg) for the first frame newer than after_seq, or None on timeout."""
         with self._condition:
-            if not self._condition.wait_for(lambda: self._seq > after_seq, timeout=timeout):
+            def ready():
+                return self._seq > after_seq and (not original or self._original_jpeg is not None)
+
+            if not self._condition.wait_for(ready, timeout=timeout):
                 return None
-            return self._seq, self._jpeg
+            return self._seq, self._original_jpeg if original else self._jpeg
 
     def is_active(self, max_age: float = 5.0) -> bool:
         """True while the camera loop has produced a frame recently."""
