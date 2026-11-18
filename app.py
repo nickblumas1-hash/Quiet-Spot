@@ -102,7 +102,7 @@ def make_detector(confidence: float, video: str | None = None):
     return TiledDetector(PersonDetector(confidence=confidence), *DEMO2_TILES), None
 
 
-def make_publisher(area_id: str, api_url: str, cloud_url: str | None = None,
+def make_publisher(area_id: str | None, api_url: str, cloud_url: str | None = None,
                    cloud_key: str | None = None, *, local_key: str | None = None):
     """Counts go to the laptop's backend, and also to the cloud copy (Render) if given."""
     local = CountPublisher(area_id, api_url=api_url, api_key=local_key)
@@ -136,6 +136,8 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
             detector, zones = make_detector(DEMO2_CONFIDENCE, video)
             with VideoFileSource(video, speed=speed) as source:
                 publisher.start()
+                if stream is not None:
+                    stream.attach_publisher(publisher)
                 while not stop.is_set():
                     frame = source.read_frame()
                     people = suppress_nested(detector.detect(frame))
@@ -163,6 +165,8 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
         except Exception as error:  # Keep Demo 1 running even if the clip fails.
             print(f"Demo 2 stopped: {error}", file=sys.stderr)
         finally:
+            if stream is not None:
+                stream.attach_publisher(None)
             publisher.stop()
 
     thread = threading.Thread(target=loop, name="demo2-feed", daemon=True)
@@ -175,7 +179,7 @@ def run_preview(
     confidence: float = CONFIDENCE_THRESHOLD,
     moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
     high_threshold: int = CROWD_HIGH_THRESHOLD,
-    publisher: CountPublisher | None = None,
+    publisher: CountPublisher | PublisherGroup | None = None,
     show_window: bool = True,
     stream: frame_buffer.FrameBuffer | None = None,
     area_id: str | None = None,
@@ -203,6 +207,8 @@ def run_preview(
         # A recorded clip stands in for the webcam when --video is given (demo backup).
         source = VideoFileSource(video, speed=video_speed) if video else CameraHandler(camera_index)
         with source as camera:
+            if stream is not None:
+                stream.attach_publisher(publisher)
             if dashboard is not None:
                 dashboard.start()
             fps, last_frame_at = 0.0, time.monotonic()
@@ -253,6 +259,8 @@ def run_preview(
                 if not dashboard.show(shown, people, count, crowd_level):
                     break
     finally:
+        if stream is not None:
+            stream.attach_publisher(None)
         if publisher is not None:
             publisher.stop()
         # Close preview windows even if model loading or frame processing fails.
@@ -397,6 +405,8 @@ def main(argv=None):
             # Keep the camera usable offline; the overlay shows the backend status.
             print(f"Warning: {error}", file=sys.stderr)
         publisher = make_publisher(args.area, args.api, args.cloud, args.cloud_key, local_key=local_key)
+    elif args.serve:
+        publisher = make_publisher(None, args.api, local_key=local_key)
     tunnel = None
     if args.public:
         tunnel = QuickTunnel(port=8000)

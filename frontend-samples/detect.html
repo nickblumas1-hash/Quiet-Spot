@@ -114,10 +114,13 @@ aside{display:grid;gap:16px;align-content:start}
       <button class="tab" role="tab" data-src="file" aria-selected="false">Upload image or video</button>
     </div>
 
-    <div class="tabs qs-feed-tabs" id="qs-feeds" role="group" aria-label="Camera feed" hidden>
-      <button type="button" class="tab" data-feed="1" aria-pressed="true">Demo 1 · Camera</button>
-      <button type="button" class="tab" data-feed="2" aria-pressed="false" disabled>Demo 2 · Video</button>
-    </div>
+    <label id="qs-feeds" hidden>
+      <span class="sr">Camera view</span>
+      <select id="qs-feed">
+        <option value="1">Demo 1 · Camera</option>
+        <option value="2" disabled>Demo 2 · Video</option>
+      </select>
+    </label>
 
     <div class="pane-ctl on" id="ctl-camera">
       <label><span class="sr">Camera</span><select id="camSelect"><option>Allow camera access to list devices</option></select></label>

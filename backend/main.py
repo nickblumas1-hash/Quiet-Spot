@@ -409,6 +409,24 @@ def _feed(name: str):
     return _frames.for_feed(name) if _frames is not None else None
 
 
+class CameraArea(BaseModel):
+    area_id: str | None
+
+
+@app.put("/api/camera")
+def set_camera_area(selection: CameraArea, request: Request, feed: str = "1"):
+    origin = request.headers.get("origin")
+    local_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if request.url.hostname not in {"localhost", "127.0.0.1", "::1"} or (origin and origin != local_origin):
+        raise HTTPException(403, "Change camera areas from the local Admin page")
+    if selection.area_id is not None and selection.area_id not in AREAS:
+        raise HTTPException(404, "Unknown area")
+    buffer = _feed(feed)
+    if buffer is None or not buffer.set_area(selection.area_id):
+        raise HTTPException(409, "This camera feed is not running")
+    return {"area_id": selection.area_id}
+
+
 @app.get("/api/camera")
 def camera_status(feed: str = "1"):
     """Live YOLO stats for the admin page: count, confidence, crowd level, area, fps."""

@@ -109,6 +109,29 @@ class StreamEndpointTests(unittest.TestCase):
         self.assertRegex(response.text, r'<script src="detect-live\.js\?v=\d+"></script>')
         self.assertEqual(len(re.findall(r'src="detect-live\.js', response.text)), 1)
 
+    def test_local_admin_can_reassign_or_pause_one_feed(self):
+        from app import make_publisher
+        from utils import frame_buffer
+
+        publisher = make_publisher("test", "http://localhost:8000", "https://example.onrender.com", "key")
+        self.frames.attach_publisher(publisher)
+        self.frames.publish(FAKE_JPEG, {"area_id": "test"})
+        second = make_publisher("test2", "http://localhost:8000")
+        frame_buffer.for_feed("2").attach_publisher(second)
+        headers = {"host": "localhost:8000", "origin": "http://localhost:8000"}
+        path = "/api/camera?feed=1"
+        self.assertEqual(self.client.put(path, json={"area_id": "bad-id"}, headers=headers).status_code, 404)
+        self.assertEqual(self.client.put(path, json={"area_id": "w2"}, headers={**headers, "origin": "https://example.com"}).status_code, 403)
+        self.assertEqual(self.client.put(path, json={"area_id": "w2"}, headers=headers).json(), {"area_id": "w2"})
+        status = self.client.get(path).json()
+        self.assertEqual((status["area_id"], status["can_change_area"]), ("w2", True))
+        self.assertTrue(all(p.url.endswith("/areas/w2/readings") for p in publisher.publishers))
+        self.assertEqual(second.area_id, "test2")
+
+        self.assertEqual(self.client.put(path, json={"area_id": None}, headers=headers).status_code, 200)
+        self.assertIsNone(self.client.get(path).json()["area_id"])
+        self.assertTrue(all(p.url is None for p in publisher.publishers))
+
     def test_stream_sends_the_latest_frame_as_mjpeg(self):
         self.frames.publish(FAKE_JPEG, {"count": 1})
         with self.client.stream("GET", "/api/stream") as response:

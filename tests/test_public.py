@@ -102,6 +102,7 @@ class PublicLockdownTests(unittest.TestCase):
             ("GET", "/detect.html"), ("GET", "/DETECT.HTML"), ("GET", "/detect-live.js"),
             ("GET", "/api/stream"), ("GET", "/api/camera"), ("GET", "/api/share"),
             ("GET", "/api/stream?feed=2&view=original"),
+            ("PUT", "/api/camera?feed=1"),
             ("GET", "/docs"), ("GET", "/openapi.json"),
             ("POST", "/api/areas/w2/readings"), ("OPTIONS", "/api/campus"),
         ]

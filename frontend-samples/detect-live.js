@@ -27,6 +27,10 @@
   let yolo = false;
   let areaId = store.get("qs-area") || "";
   let lastSent = 0;
+  let areasReady = false;
+  let savingArea = false;
+  let areaVersion = 0;
+  let areaError = "";
 
   // ---------- look ----------
   // Look: admin-theme.css. The server links it in <head> so the page paints themed;
@@ -67,11 +71,14 @@
   areaCard.innerHTML = `
     <label for="qs-area">This camera counts for</label>
     <select id="qs-area"><option value="">Not sending counts</option></select>
-    <span class="qs-note" id="qs-status">Connecting to the server</span>`;
+    <span class="qs-note" id="qs-status" role="status">Connecting to the server</span>`;
   aside ? aside.prepend(areaCard) : document.body.appendChild(areaCard);
   const sel = $("#qs-area");
   const note = $("#qs-status");
-  const setNote = (t, ok) => { note.textContent = t; note.dataset.ok = ok ? "1" : "0"; };
+  const setNote = (t, ok) => {
+    if (note.textContent !== t) note.textContent = t;
+    note.dataset.ok = ok ? "1" : "0";
+  };
 
   function setCapacity(cap) {
     try { capacity = cap; } catch (e) {}  // detect.html's top-level `let capacity`
@@ -89,14 +96,17 @@
         o.value = a.id; o.textContent = `${a.building}, ${a.name}`; o.dataset.cap = a.capacity;
         sel.appendChild(o);
       }
-      if (!yolo && optionFor(areaId)) { sel.value = areaId; setCapacity(+optionFor(areaId).dataset.cap); }
-      if (!yolo) setNote(areaId ? "Ready: start the camera" : "Pick the area this camera covers", true);
+      areasReady = true;
+      if (yolo) { pollYolo(); return; }
+      if (optionFor(areaId)) { sel.value = areaId; setCapacity(+optionFor(areaId).dataset.cap); }
+      setNote(areaId ? "Ready: start the camera" : "Pick the area this camera covers", true);
     } catch (e) {
       setNote("Server offline: counts stay on this page", false);
     }
   }
 
   sel.onchange = () => {
+    if (yolo) { changeYoloArea(); return; }
     areaId = sel.value; store.set("qs-area", areaId);
     if (areaId) setCapacity(+optionFor(areaId).dataset.cap);
     lastSent = 0;
@@ -138,20 +148,18 @@
   const levelEl = $("#level");
   const capLabel = $("#capLabel");
   const feedBar = $("#qs-feeds");
-  const feedButtons = [...feedBar.querySelectorAll("button")];
+  const feedPicker = $("#qs-feed");
   const originalView = $("#origView");
   const originalStage = $("#origStage");
   let yoloImg = null;
   let originalImg = null;
   let feed = store.get("qs-feed") === "2" ? "2" : "1";
 
-  function updateFeedButtons(feeds) {
-    for (const button of feedButtons) {
-      const id = button.dataset.feed;
-      button.setAttribute("aria-pressed", String(id === feed));
-      if (feeds) button.disabled = !feeds.includes(id);
-      button.title = button.disabled ? "This feed is offline or starting" : "";
+  function updateFeedOptions(feeds) {
+    if (feeds) {
+      for (const option of feedPicker.options) option.disabled = !feeds.includes(option.value);
     }
+    feedPicker.value = feed;
   }
 
   function setStream(image, view) {
@@ -180,14 +188,38 @@
   function switchFeed(next) {
     if (next === feed) return;
     feed = next;
+    areaError = "";
+    sel.disabled = true;
     store.set("qs-feed", feed, true);
-    updateFeedButtons();
+    updateFeedOptions();
     if (yoloImg) setStream(yoloImg, "processed");
     updateOriginal();
     pollYolo();
   }
-  for (const button of feedButtons) button.onclick = () => switchFeed(button.dataset.feed);
+  feedPicker.onchange = () => switchFeed(feedPicker.value);
   $("#viewBtn").addEventListener("click", updateOriginal);
+
+  async function changeYoloArea() {
+    const targetFeed = feed;
+    savingArea = true;
+    areaVersion++;
+    areaError = "";
+    sel.disabled = true;
+    setNote("Updating camera area…", false);
+    try {
+      const response = await fetch(`${API}/api/camera?feed=${targetFeed}`, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({area_id: sel.value || null}),
+      });
+      if (!response.ok) throw new Error("Camera area update failed");
+    } catch (e) {
+      if (targetFeed === feed) areaError = "Couldn't change the camera area. Try again.";
+    } finally {
+      savingArea = false;
+      await pollYolo();
+    }
+  }
 
   function enterYolo(s) {
     yolo = true;
@@ -207,7 +239,6 @@
     if (canvas) canvas.style.visibility = "hidden";
     if (empty) empty.style.display = "none";
     if (camBtn) camBtn.disabled = true;
-    sel.disabled = true;
     applyYolo(s);
   }
 
@@ -223,6 +254,7 @@
     if (empty) empty.style.display = "";
     if (camBtn) camBtn.disabled = false;
     sel.disabled = false;
+    areaError = "";
     if (fpsLabel) fpsLabel.textContent = "";
     store.set(MEMORY_KEY, null, true);
     pageStatus?.("", "Camera stopped");
@@ -249,17 +281,20 @@
     const where = area ? `${area.building}, ${area.name}` : areaLabel(s.area_id);
     pageStatus?.("ready", `Camera live: ${where}`);
     sel.value = optionFor(s.area_id) ? s.area_id : "";
-    setNote(s.area_id ? `YOLO is sending counts for ${where}` : "YOLO is running without --area, so no counts are sent", !!s.area_id);
+    sel.disabled = !s.can_change_area || !areasReady;
+    setNote(areaError || (s.area_id ? `Sending counts for ${where}` : "Not sending counts"), !areaError && !!s.area_id);
     store.set(MEMORY_KEY, {area_id: s.area_id, where, t: Date.now()}, true);
   }
 
   async function pollYolo() {
+    if (savingArea) return;
     const requested = feed;
+    const version = areaVersion;
     try {
       const r = await fetch(`${API}/api/camera?feed=${requested}`, {cache: "no-store"});
       const s = r.ok ? await r.json() : {active: false};
-      if (requested !== feed) return;
-      updateFeedButtons(s.feeds || []);
+      if (requested !== feed || version !== areaVersion) return;
+      updateFeedOptions(s.feeds || []);
       // The chosen feed stopped but another is running: show that one instead.
       if (!s.active) {
         const available = s.feeds?.find(id => id !== requested);
@@ -269,7 +304,7 @@
       else if (!s.active && yolo) exitYolo();
       else if (yolo) applyYolo(s);
     } catch (e) {
-      if (yolo && requested === feed) exitYolo();
+      if (yolo && requested === feed && version === areaVersion) exitYolo();
     }
   }
 

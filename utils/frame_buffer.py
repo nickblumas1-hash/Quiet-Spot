@@ -8,6 +8,8 @@ started with --serve. The loop writes here; the backend's /api/stream and
 import threading
 import time
 
+from utils.publisher import CountPublisher, PublisherGroup
+
 
 class FrameBuffer:
     """Thread-safe holder for the newest JPEG frame and its detection stats."""
@@ -19,6 +21,18 @@ class FrameBuffer:
         self._stats = {}
         self._seq = 0
         self._updated_at = None
+        self._publisher = None
+
+    def attach_publisher(self, publisher: CountPublisher | PublisherGroup | None):
+        with self._condition:
+            self._publisher = publisher
+
+    def set_area(self, area_id: str | None) -> bool:
+        with self._condition:
+            if self._publisher is None:
+                return False
+            self._publisher.set_area(area_id)
+            return True
 
     def publish(self, jpeg: bytes, stats: dict, *, original_jpeg: bytes | None = None):
         """Store a new frame and wake every stream waiting for one."""
@@ -49,6 +63,9 @@ class FrameBuffer:
         """Latest stats plus whether the camera is currently live."""
         with self._condition:
             stats = dict(self._stats)
+            if self._publisher is not None:
+                stats["area_id"] = self._publisher.area_id
+                stats["can_change_area"] = True
         stats["active"] = self.is_active()
         return stats
 

@@ -30,24 +30,39 @@ class CountPublisher:
     send attempt for the on-screen overlay.
     """
 
-    def __init__(self, area_id: str, api_url: str = API_URL,
+    def __init__(self, area_id: str | None, api_url: str = API_URL,
                  interval: float = PUBLISH_INTERVAL_S, timeout: float = 2.0, api_key: str | None = None):
-        if not area_id:
+        if area_id == "":
             raise ValueError("An area id is required to publish counts.")
         if interval <= 0:
             raise ValueError("Publish interval must be positive.")
         self.area_id = area_id
-        self.url = f"{api_url.rstrip('/')}/api/areas/{area_id}/readings"
+        self.api_url = api_url.rstrip("/")
         self.interval = interval
         self.timeout = timeout
         self.api_key = api_key  # sent as X-QS-Key when posting to a public host like Render
         self._lock = threading.Lock()
         self._latest = None
+        self._route_version = 0
         self._stop = threading.Event()
         self._thread = None
         self.sent = 0
         self.last_sent_at = None
         self.last_error = None
+
+    @property
+    def url(self) -> str | None:
+        area_id = self.area_id
+        return f"{self.api_url}/api/areas/{area_id}/readings" if area_id else None
+
+    def set_area(self, area_id: str | None):
+        with self._lock:
+            if area_id != self.area_id:
+                self.area_id = area_id
+                self._route_version += 1
+                self._latest = None
+                self.last_sent_at = None
+                self.last_error = None
 
     def update(self, count: int, avg_confidence: float | None = None):
         """Record the newest count; the background thread sends it on its next tick."""
@@ -61,34 +76,43 @@ class CountPublisher:
         """Send the newest count now. Returns True on success; never raises."""
         with self._lock:
             latest = self._latest
-        if latest is None:
+            url = self.url
+            route_version = self._route_version
+        if latest is None or url is None:
             return False
         request = urllib.request.Request(
-            self.url, data=json.dumps(latest).encode(), method="POST",
+            url, data=json.dumps(latest).encode(), method="POST",
             headers={"Content-Type": "application/json", **({"X-QS-Key": self.api_key} if self.api_key else {})},
         )
+        error_message = None
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 response.read()
-            self.sent += 1
-            self.last_sent_at = time.monotonic()
-            self.last_error = None
-            return True
         except urllib.error.HTTPError as error:
-            self.last_error = "unknown area" if error.code == 404 else f"HTTP {error.code}"
-        except (urllib.error.URLError, OSError) as error:
-            self.last_error = "backend offline"
-        return False
+            error_message = "unknown area" if error.code == 404 else f"HTTP {error.code}"
+        except (urllib.error.URLError, OSError):
+            error_message = "backend offline"
+        with self._lock:
+            if error_message is None:
+                self.sent += 1
+            if route_version == self._route_version:
+                self.last_error = error_message
+                if error_message is None:
+                    self.last_sent_at = time.monotonic()
+        return error_message is None
 
     @property
     def status(self) -> str:
         """One line for the video overlay."""
-        if self.last_error:
-            return f"Not publishing ({self.last_error})"
-        if self.last_sent_at is None:
-            return f"Publishing to {self.area_id}..."
-        ago = time.monotonic() - self.last_sent_at
-        return f"Live -> {self.area_id} (sent {ago:.0f}s ago)"
+        with self._lock:
+            if self.area_id is None:
+                return "Not sending counts"
+            if self.last_error:
+                return f"Not publishing ({self.last_error})"
+            if self.last_sent_at is None:
+                return f"Publishing to {self.area_id}..."
+            ago = time.monotonic() - self.last_sent_at
+            return f"Live -> {self.area_id} (sent {ago:.0f}s ago)"
 
     def _run(self):
         # Send immediately, then once per interval until stopped.
@@ -144,6 +168,7 @@ class PublisherGroup:
         if not publishers:
             raise ValueError("PublisherGroup needs at least one publisher.")
         self.publishers = list(publishers)
+        self._lock = threading.Lock()
 
     def start(self):
         for p in self.publishers:
@@ -155,8 +180,19 @@ class PublisherGroup:
             p.stop()
 
     def update(self, count, avg_confidence=None):
-        for p in self.publishers:
-            p.update(count, avg_confidence)
+        with self._lock:
+            for p in self.publishers:
+                p.update(count, avg_confidence)
+
+    def set_area(self, area_id: str | None):
+        with self._lock:
+            for p in self.publishers:
+                p.set_area(area_id)
+
+    @property
+    def area_id(self) -> str | None:
+        with self._lock:
+            return self.publishers[0].area_id
 
     @property
     def status(self):

@@ -72,6 +72,19 @@ class CountPublisherStubTests(unittest.TestCase):
         self.assertFalse(CountPublisher("w2", api_url=self.url).send_once())
         self.assertEqual(RecordingHandler.received, [])
 
+    def test_reassignment_and_pause_do_not_reuse_the_old_area_or_reading(self):
+        publisher = CountPublisher("test", api_url=self.url)
+        publisher.update(5)
+        publisher.set_area("w2")
+        self.assertFalse(publisher.send_once())
+        publisher.update(3)
+        self.assertTrue(publisher.send_once())
+        publisher.set_area(None)
+        publisher.update(9)
+        self.assertFalse(publisher.send_once())
+        self.assertEqual([(path, body["count"]) for path, body in RecordingHandler.received],
+                         [("/api/areas/w2/readings", 3)])
+
     def test_unknown_area_is_reported_not_raised(self):
         publisher = CountPublisher("zz", api_url=self.url)
         publisher.update(1)
