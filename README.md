@@ -190,7 +190,7 @@ Stop with Ctrl+C in the terminal. Leave out `--no-window` to also get the OpenCV
 Copy the service's HTTPS URL and its `QS_CAMERA_KEY` from Render's **Environment** tab. On the camera laptop, run:
 
 ```powershell
-python app.py --serve --no-window --cloud "https://YOUR-SERVICE.onrender.com" --cloud-key (Read-Host "Render camera key")
+python app.py --serve --no-window --cloud "https://xcelerate-sqyz.onrender.com/" --cloud-key (Read-Host "Render camera key")
 ```
 
 `--cloud` defaults to the Demo 1 camera ID (`test`). With `--serve`, it also
