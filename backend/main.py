@@ -6,6 +6,7 @@ Then open http://localhost:8000 (student view) and /detect.html (camera/admin).
 """
 import os
 import re
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -162,25 +163,33 @@ def compared_to_usual(conn, area_id: str, count: int, now: int):
     return "About usual"
 
 
+_sim_lock = threading.Lock()
+OLD_HISTORY_STEP = 3  # history older than a day is seeded every 15 min instead of 5: 3x faster first start
+
+
 def fill_sim(conn, now: int):
-    """Top up synthetic readings for every area up to `now` (and seed a week on first run)."""
-    floor_now = now - now % BUCKET_S
-    rows = []
-    for area_id, area in AREAS.items():
-        if is_test(area):
-            continue  # Only a real camera ever reports for a test area.
-        last = conn.execute(
-            "SELECT MAX(ts) FROM readings WHERE area_id=? AND source='sim'", (area_id,)
-        ).fetchone()[0]
-        start = (last + BUCKET_S) if last else floor_now - SEED_DAYS * 86400
-        start = max(start, floor_now - SEED_DAYS * 86400)
-        for ts in range(start, floor_now + 1, BUCKET_S):
-            dt = datetime.fromtimestamp(ts, TZ)
-            rows.append((area_id, ts, synthetic_count(area, dt), None, "sim"))
-    if rows:
-        conn.executemany(
-            "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?,?)", rows
-        )
+    """Top up synthetic readings for every area up to `now` (and seed history on first run)."""
+    with _sim_lock:  # the startup thread and a request must not seed the same rows twice
+        floor_now = now - now % BUCKET_S
+        recent = floor_now - 86400
+        rows = []
+        for area_id, area in AREAS.items():
+            if is_test(area):
+                continue  # Only a real camera ever reports for a test area.
+            last = conn.execute(
+                "SELECT MAX(ts) FROM readings WHERE area_id=? AND source='sim'", (area_id,)
+            ).fetchone()[0]
+            start = (last + BUCKET_S) if last else floor_now - SEED_DAYS * 86400
+            start = max(start, floor_now - SEED_DAYS * 86400)
+            ts = start
+            while ts <= floor_now:
+                dt = datetime.fromtimestamp(ts, TZ)
+                rows.append((area_id, ts, synthetic_count(area, dt), None, "sim"))
+                ts += BUCKET_S if ts >= recent else BUCKET_S * OLD_HISTORY_STEP
+        if rows:
+            conn.executemany(
+                "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?,?)", rows
+            )
 
 
 def area_state(conn, area_id: str, now: int) -> dict:
@@ -282,8 +291,14 @@ class Reading(BaseModel):
 @app.on_event("startup")
 def startup():
     db.init()
-    with db.connect() as conn:
-        fill_sim(conn, int(time.time()))
+
+    # Seed the synthetic history in the background so the server answers (and a host
+    # like Render sees it as up) right away; pages that need the data wait for it.
+    def seed():
+        with db.connect() as conn:
+            fill_sim(conn, int(time.time()))
+
+    threading.Thread(target=seed, name="seed-history", daemon=True).start()
 
 
 @app.get("/api/health")
