@@ -48,7 +48,10 @@ PyTorch, so deploys are quick) and sets `QS_CAMERA_KEY`.
 | GET | `/api/areas/{id}` | One area plus `typical_by_hour[24]` for today's weekday. |
 | GET | `/api/buildings/{id}/today` | Busyness per hour, 7 AM-11 PM: actual so far, typical later, plus a hint. |
 | POST | `/api/areas/{id}/readings` | `{"count": 4, "avg_conf": 0.8, "timestamp": 1790000000}`. `avg_conf` and `timestamp` (Unix seconds) are optional. Render requires the `X-QS-Key` header. |
-| GET | `/api/camera`, `/api/stream`, `/api/share` | Admin only: camera stats, MJPEG video (`?feed=1` or `2`), QR code. |
+| GET | `/api/camera` | Admin only: YOLO count, confidence, FPS, area and available feeds (`?feed=1` or `2`). |
+| PUT | `/api/camera` | Admin only: change or pause the area a feed counts for. |
+| GET | `/api/stream` | Admin only: MJPEG video (`?feed=1` or `2`; `view=original` for the frame without boxes). |
+| GET | `/api/share` | Admin only: QR code for the phone link. |
 | GET | `/api/health` | `{"ok": true}` |
 
 Files: `backend/main.py` (API), `backend/campus.py` (buildings and floors: edit this to add

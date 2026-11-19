@@ -519,8 +519,7 @@ _HEAD_EXTRAS = {
     "detect.html": (
         "<style>@view-transition{navigation:auto}"
         "#qs-yolo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}"
-        "body.qs-yolo #out,body.qs-yolo #empty,body.qs-yolo .qs-browser-only,"
-        "body.qs-yolo .pane-ctl{display:none!important}</style>"
+        "body.qs-yolo #empty{display:none!important}</style>"
         '<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900'
         '&display=swap" rel="stylesheet">'
     ),
@@ -550,11 +549,10 @@ def _serve_page(name: str, request: Request) -> HTMLResponse:
         html = html.replace('href="index.html">', 'href="/">', 1)
         html = html.replace(">Admin · Camera monitor</a>", ">Admin</a>", 1)
     if name == "detect.html" and camera_frames is not None and camera_frames.is_active():
-        # YOLO is running: send the admin page already in YOLO mode (video, status, hidden
-        # browser-camera controls) so switching pages never flashes the old state first.
+        # Send the active YOLO video and status in the initial HTML to avoid a waiting flash.
         html = html.replace("<body>", '<body class="qs-yolo">', 1)
-        html = html.replace("Loading detection model…", "Camera live", 1)
-        stage = '<div class="stage drop" id="procStage">'
+        html = html.replace("Waiting for YOLO", "Camera live", 1)
+        stage = '<div class="stage" id="procStage">'
         html = html.replace(stage, stage + '<img id="qs-yolo" data-feed="1" src="/api/stream" '
                             'alt="YOLO11n live view with a box around each detected person">', 1)
     extras = _HEAD_EXTRAS.get(name)

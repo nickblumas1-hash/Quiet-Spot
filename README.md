@@ -46,7 +46,8 @@ python app.py --serve --area test --no-window --public --demo2 demo_videos\libra
 - User view (map): <http://localhost:8000>
 - Admin: <http://localhost:8000/detect.html>. Live video with boxes, a **Camera view** switch for
   Demo 1 / Demo 2, **This camera counts for** (pick an area, or *Not sending counts* to pause),
-  and the phone QR code.
+  and the phone QR code. Area changes also apply to Render until the app restarts. With no
+  camera running the page says *Waiting for YOLO*; detection runs in Python, not the browser.
 - Phones: scan the QR code on the admin page. The `trycloudflare.com` link changes every run.
 
 ### B. With the fixed Render link (for judges)

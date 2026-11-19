@@ -109,6 +109,35 @@ class StreamEndpointTests(unittest.TestCase):
         self.assertRegex(response.text, r'<script src="detect-live\.js\?v=\d+"></script>')
         self.assertEqual(len(re.findall(r'src="detect-live\.js', response.text)), 1)
 
+    def test_admin_waits_for_yolo_and_serves_its_active_video(self):
+        from html.parser import HTMLParser
+
+        class PageElements(HTMLParser):
+            def __init__(self, html):
+                super().__init__()
+                self.scripts = []
+                self.images = {}
+                self.feed(html)
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "script" and "src" in attrs:
+                    self.scripts.append(attrs["src"])
+                if tag == "img":
+                    self.images[attrs.get("id")] = attrs.get("src")
+
+        waiting = self.client.get("/detect.html")
+        self.assertEqual(waiting.status_code, 200)
+        self.assertIn("Waiting for YOLO", waiting.text)
+        self.assertNotIn("qs-yolo", PageElements(waiting.text).images)
+
+        self.frames.publish(FAKE_JPEG, {"count": 2, "area_id": "w2"})
+        live = self.client.get("/detect.html")
+        page = PageElements(live.text)
+        self.assertEqual(page.images["qs-yolo"], "/api/stream")
+        self.assertIn("Camera live", live.text)
+        self.assertTrue(all(src.startswith("detect-live.js?v=") for src in page.scripts))
+
     def test_local_admin_can_reassign_or_pause_one_feed(self):
         from app import make_publisher
         from utils import frame_buffer

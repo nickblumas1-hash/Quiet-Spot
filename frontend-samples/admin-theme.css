@@ -27,7 +27,7 @@ header .wrap{max-width:1120px}
 .views,.view{align-self:start}
 .layout{align-items:start}
 #qs-yolo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-body.qs-yolo .pane-ctl,body.qs-yolo .qs-browser-only{display:none!important}
+body.qs-yolo #empty{display:none!important}
 #qs-feed{min-width:205px;max-width:100%}
 .qs-card label{display:block;font-size:14px;color:var(--muted)}
 .qs-card select{display:block;margin-top:6px;width:100%;padding:8px 10px;border-radius:10px;font:inherit;border:1px solid #3A2F4A;background:#1C1625;color:var(--ink);opacity:1}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quiet Spot Admin</title>
-<meta name="description" content="Live person detection from a camera, image or video: count, crowd level and confidence.">
+<meta name="description" content="Live YOLO person detection: camera feeds, count, crowd level and confidence.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -48,17 +48,11 @@ header{border-bottom:1px solid var(--line);background:var(--surface)}
 .page-title p{color:var(--muted);font-size:15px}
 /* source toolbar */
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:20px 0}
-.tabs{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
-.tabs[hidden]{display:none}
-.tab{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:none;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
-.tab[aria-selected="true"]{background:var(--ink);color:var(--bg)}
 .btn,select{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;transition:transform .12s,border-color .15s}
 .btn:hover,select:hover{border-color:var(--ink)}.btn:active{transform:scale(.97)}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .toolbar .grow{flex:1}
-.pane-ctl{display:none;gap:12px;align-items:center;flex-wrap:wrap}
-.pane-ctl.on{display:flex}
 
 /* main layout */
 .layout{display:grid;gap:20px;grid-template-columns:1fr;padding-bottom:40px}
@@ -71,7 +65,6 @@ header{border-bottom:1px solid var(--line);background:var(--surface)}
 .stage video,.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .empty{color:#a9b0ab;text-align:center;padding:24px;font-size:15px;max-width:36ch}
 .empty strong{display:block;color:#fff;font-size:17px;margin-bottom:4px}
-.drop.over{outline:3px dashed var(--accent);outline-offset:-10px}
 
 /* stats */
 aside{display:grid;gap:16px;align-content:start}
@@ -87,9 +80,6 @@ aside{display:grid;gap:16px;align-content:start}
 .row .mono{font-size:28px}
 .list{margin-top:10px;display:grid;gap:4px;max-height:160px;overflow:auto;font-size:14px}
 .list div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
-.settings label{display:grid;gap:6px;font-size:14px;margin-top:12px}
-.settings input[type=range]{width:100%;accent-color:var(--accent)}
-.settings input[type=number]{min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
 .fps{font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -99,7 +89,7 @@ aside{display:grid;gap:16px;align-content:start}
   <div class="wrap bar">
     <div class="brand"><i aria-hidden="true"></i>Quiet Spot <span class="admin-tag">Admin</span></div>
     <nav class="views-nav" aria-label="Switch view"><a href="index.html">Student view</a><a href="detect.html" aria-current="page">Admin · Camera monitor</a></nav>
-    <div class="status" id="status" role="status"><b aria-hidden="true"></b><span>Loading detection model…</span></div>
+    <div class="status" id="status" role="status"><b aria-hidden="true"></b><span>Waiting for YOLO</span></div>
   </div>
 </header>
 
@@ -109,11 +99,6 @@ aside{display:grid;gap:16px;align-content:start}
     <p>Staff only. Check a camera's feed and detections before its count goes live in the student view.</p>
   </div>
   <div class="toolbar">
-    <div class="tabs qs-browser-only" role="tablist" aria-label="Input source">
-      <button class="tab" role="tab" data-src="camera" aria-selected="true">Camera</button>
-      <button class="tab" role="tab" data-src="file" aria-selected="false">Upload image or video</button>
-    </div>
-
     <label id="qs-feeds" hidden>
       <span class="sr">Camera view</span>
       <select id="qs-feed">
@@ -121,15 +106,6 @@ aside{display:grid;gap:16px;align-content:start}
         <option value="2" disabled>Demo 2 · Video</option>
       </select>
     </label>
-
-    <div class="pane-ctl on" id="ctl-camera">
-      <label><span class="sr">Camera</span><select id="camSelect"><option>Allow camera access to list devices</option></select></label>
-      <button class="btn primary" id="camBtn">Start camera</button>
-    </div>
-    <div class="pane-ctl" id="ctl-file">
-      <input type="file" id="fileIn" accept="image/*,video/*" class="sr">
-      <button class="btn primary" id="fileBtn">Choose a file</button>
-    </div>
 
     <span class="grow"></span>
     <button class="btn" id="viewBtn" aria-pressed="false">Show original side by side</button>
@@ -143,9 +119,8 @@ aside{display:grid;gap:16px;align-content:start}
       </section>
       <section class="view">
         <h2>Processed · bounding boxes <span class="fps mono" id="fps"></span></h2>
-        <div class="stage drop" id="procStage">
-          <canvas id="out" aria-label="Processed frame with a box around each detected person"></canvas>
-          <p class="empty" id="empty"><strong>Pick a camera and press Start</strong>or drop an image or video here.</p>
+        <div class="stage" id="procStage">
+          <p class="empty" id="empty"><strong>Waiting for YOLO</strong>Start the YOLO camera on this computer to see its live feed.</p>
         </div>
       </section>
     </div>
@@ -155,147 +130,26 @@ aside{display:grid;gap:16px;align-content:start}
         <small>People detected</small>
         <div class="big mono" id="count">0</div>
         <div class="meter"><i id="fill"></i></div>
-        <div class="scale"><span>0</span><span id="capLabel">Capacity 20</span></div>
+        <div class="scale"><span>0</span><span id="capLabel">100% busy</span></div>
       </div>
       <div class="card">
         <small>Crowd level</small>
-        <div class="level" id="level">Waiting for input</div>
+        <div class="level" id="level">Waiting for YOLO</div>
       </div>
       <div class="card">
         <small>Detection confidence</small>
         <div class="row"><span>Average</span><span class="mono" id="avgConf">–</span></div>
         <div class="list" id="dets" aria-label="Confidence for each detection"></div>
       </div>
-      <div class="card settings">
-        <small>Settings</small>
-        <label>Room capacity
-          <input type="number" id="cap" min="1" value="20"></label>
-        <label>Minimum confidence: <span class="mono" id="thrVal">50%</span>
-          <input type="range" id="thr" min="20" max="90" value="50"></label>
-        <p class="fps" style="margin-top:10px">Not busy under 40% of capacity · Moderately busy 40–75% · Very busy above 75%</p>
-      </div>
     </aside>
   </div>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script>
-/* Swap point: replace detect() with a call to your own model/backend.
-   It must return [{bbox:[x,y,w,h], score:0..1}] in source pixel coordinates. */
-let model=null;
-async function detect(source){
-  const preds = await model.detect(source, 50, 0.2);
-  return preds.filter(p=>p.class==="person");
-}
-
 const $=s=>document.querySelector(s);
-const out=$("#out"), ctx=out.getContext("2d");
-let src=null, running=false, stream=null, minConf=.5, capacity=20, lastT=0;
-
+let capacity=20;
 function setStatus(cls,text){const s=$("#status");s.className="status "+cls;s.querySelector("span").textContent=text;}
 
-if(typeof cocoSsd!=="undefined"){
-  cocoSsd.load({base:"lite_mobilenet_v2"}).then(m=>{model=m;setStatus("ready","Model ready");})
-    .catch(()=>setStatus("","Model failed to load. Check the internet connection."));
-}else setStatus("","Model failed to load. Check the internet connection.");
-
-/* ---- source tabs ---- */
-const sourceTabs=document.querySelectorAll("[data-src]");
-sourceTabs.forEach(t=>t.onclick=()=>{
-  sourceTabs.forEach(x=>x.setAttribute("aria-selected",x===t));
-  $("#ctl-camera").classList.toggle("on",t.dataset.src==="camera");
-  $("#ctl-file").classList.toggle("on",t.dataset.src==="file");
-});
-
-/* ---- camera (external USB cameras show up in the list) ---- */
-async function listCams(){
-  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
-  const sel=$("#camSelect"), cur=sel.value;
-  sel.innerHTML=devs.map((d,i)=>`<option value="${d.deviceId}">${d.label||"Camera "+(i+1)}</option>`).join("")||"<option>No camera found</option>";
-  if(devs.some(d=>d.deviceId===cur)) sel.value=cur;
-  else { const ext=devs.find(d=>!/integrated|built-in|facetime/i.test(d.label)); if(ext) sel.value=ext.deviceId; }
-}
-navigator.mediaDevices?.addEventListener?.("devicechange",listCams);
-
-async function startCam(){
-  stopAll();
-  try{
-    const id=$("#camSelect").value;
-    stream=await navigator.mediaDevices.getUserMedia({video:id&&id.length>20?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1280},height:{ideal:720}}});
-    await listCams();
-    const v=document.createElement("video"); v.muted=true; v.playsInline=true; v.srcObject=stream; await v.play();
-    useSource(v,true);
-    $("#camBtn").textContent="Stop camera";
-    setStatus("live","Live · "+(stream.getVideoTracks()[0].label||"camera"));
-  }catch(e){ setStatus("","Camera blocked or unavailable: "+e.name); }
-}
-$("#camBtn").onclick=()=>stream?stopAll():startCam();
-$("#camSelect").onchange=()=>{ if(stream) startCam(); };
-
-/* ---- file upload / drag and drop ---- */
-$("#fileBtn").onclick=()=>$("#fileIn").click();
-$("#fileIn").onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
-const stage=$("#procStage");
-stage.ondragover=e=>{e.preventDefault();stage.classList.add("over");};
-stage.ondragleave=()=>stage.classList.remove("over");
-stage.ondrop=e=>{e.preventDefault();stage.classList.remove("over");const f=e.dataTransfer.files[0];if(f)loadFile(f);};
-
-function loadFile(f){
-  stopAll();
-  const url=URL.createObjectURL(f);
-  if(f.type.startsWith("video")){
-    const v=document.createElement("video"); v.src=url; v.muted=true; v.loop=true; v.playsInline=true; v.controls=true;
-    v.onloadeddata=()=>{v.play();useSource(v,true);setStatus("live","Playing "+f.name);};
-  }else{
-    const img=new Image(); img.onload=()=>{useSource(img,false);setStatus("ready","Image: "+f.name);}; img.src=url;
-  }
-}
-
-/* ---- pipeline ---- */
-function useSource(el,isVideo){
-  src=el; $("#empty").hidden=true;
-  const o=$("#origStage"); o.innerHTML=""; o.appendChild(el.tagName==="VIDEO"?el:el.cloneNode());
-  if(el.tagName==="VIDEO" && !$("#origView").hidden===false){/* video element lives in hidden pane; still plays */}
-  if(isVideo){running=true;loop();} else processOnce();
-}
-function stopAll(){
-  running=false;
-  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
-  if(src&&src.tagName==="VIDEO"&&!src.srcObject){src.pause();}
-  $("#camBtn").textContent="Start camera";
-  if(model) setStatus("ready","Model ready");
-}
-async function processOnce(){
-  if(!model||!src) return;
-  const w=src.videoWidth||src.naturalWidth, h=src.videoHeight||src.naturalHeight;
-  if(!w) return;
-  if(out.width!==w){out.width=w;out.height=h;}
-  const people=(await detect(src)).filter(p=>p.score>=minConf);
-  ctx.drawImage(src,0,0,w,h);
-  draw(people,w);
-  report(people);
-}
-async function loop(){
-  if(!running) return;
-  const t=performance.now();
-  await processOnce();
-  if(lastT) $("#fps").textContent=Math.round(1000/(t-lastT))+" fps";
-  lastT=t;
-  requestAnimationFrame(loop);
-}
-function draw(people,w){
-  const lw=Math.max(2,w/400), fs=Math.max(14,w/55);
-  ctx.lineWidth=lw; ctx.font=`600 ${fs}px "Instrument Sans",sans-serif`;
-  people.forEach((p,i)=>{
-    const [x,y,bw,bh]=p.bbox;
-    ctx.strokeStyle="#19d17a"; ctx.strokeRect(x,y,bw,bh);
-    const label=`Person ${i+1} · ${Math.round(p.score*100)}%`;
-    const tw=ctx.measureText(label).width+12;
-    ctx.fillStyle="#19d17a"; ctx.fillRect(x-lw/2,Math.max(0,y-fs-8),tw,fs+8);
-    ctx.fillStyle="#06140d"; ctx.fillText(label,x+6-lw/2,Math.max(fs,y-6)+ (y-fs-8<0?2:0));
-  });
-}
 function report(people){
   const n=people.length, r=n/capacity;
   $("#count").textContent=n;
@@ -307,16 +161,13 @@ function report(people){
   $("#dets").innerHTML=people.map((p,i)=>`<div><span>Person ${i+1}</span><span class="mono">${Math.round(p.score*100)}%</span></div>`).join("");
 }
 
-/* ---- settings and view ---- */
-$("#thr").oninput=e=>{minConf=e.target.value/100;$("#thrVal").textContent=e.target.value+"%";if(!running)processOnce();};
-$("#cap").oninput=e=>{capacity=Math.max(1,+e.target.value||1);$("#capLabel").textContent="Capacity "+capacity;if(!running)processOnce();};
+/* ---- original feed view ---- */
 $("#viewBtn").onclick=e=>{
   const on=e.currentTarget.getAttribute("aria-pressed")!=="true";
   e.currentTarget.setAttribute("aria-pressed",on);
   e.currentTarget.textContent=on?"Hide original":"Show original side by side";
   $("#origView").hidden=!on; $("#views").classList.toggle("split",on);
 };
-listCams().catch(()=>{});
 </script>
 </body>
 </html>
