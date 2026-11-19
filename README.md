@@ -1,230 +1,141 @@
-# Xcelerate
+# Quiet Spot (Xcelerate)
 
-Xcelerate helps students find quieter campus spaces using person counts and
-occupancy levels. The repository includes a Quiet Spot web dashboard with a
-FastAPI/SQLite backend, a browser camera page, and a standalone YOLO11n webcam
-preview.
+**See how busy every study space on campus is, right now, before you walk over.**
+
+Quiet Spot uses computer vision to count people in study areas and shows the result on a
+live campus map of Western. Each building shows a **% busy** score (green Quiet, orange
+Moderate, red Busy). Tap a building to see its floors and today's busyness hour by hour.
+
+```
+Camera laptop                                   Anyone's phone
+webcam / clip -> YOLO11n -> head count  --->  backend (FastAPI)  --->  user view: campus map
+                (counting zones, smoothing)    stores counts only       % busy, floors, today's hours
+```
+
+- **Private by design.** Video never leaves the camera laptop. Only a number (people
+  counted) is sent, and nobody is identified or stored.
+- **Live demo cameras.** *Demo 1* is the laptop webcam. *Demo 2* is a looping library clip
+  (`demo_videos/library.mp4`) counted the same way.
+- **Other buildings** show typical levels for the time of day (synthetic history) until
+  they get a camera.
 
 ## Setup
 
-Run commands from the project root. Create a virtual environment and install the
-dependencies with PowerShell:
+From the project root, in PowerShell:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The commands below use `python`; if your virtual environment is not activated,
-replace it with `.\.venv\Scripts\python.exe`.
+If the virtual environment isn't activated, use `.\.venv\Scripts\python.exe` wherever this
+README says `python`. The first run downloads `yolo11n.pt` (needs internet); it's kept out
+of Git.
 
-## Web dashboard
+For the phone link, install Cloudflare's tunnel once: `winget install Cloudflare.cloudflared`
+(Mac: `brew install cloudflared`), then open a new terminal.
 
-Start the backend, which also serves the browser pages:
+## Run the demo
 
-```powershell
-python -m uvicorn backend.main:app --reload --port 8000
-```
-
-- Student dashboard: <http://localhost:8000/>
-- Camera/admin page: <http://localhost:8000/detect.html>
-- Interactive API documentation: <http://localhost:8000/docs>
-
-On the camera page, select the area the camera covers and start the camera.
-The browser sends person counts and average confidence to the backend. Areas
-with a camera reading from the last 60 seconds show live data; other areas use
-synthetic demo readings. The backend creates `data/quietspot.db` on first startup.
-
-See [BACKEND.md](BACKEND.md) for API details and backend configuration. Use
-`requirements.txt` for installation; the `requirements-backend.txt` referenced
-there is not present in this repository.
-
-## Local webcam person detection
-
-After setup, start the standalone preview:
+### A. On the laptop, with a phone link
 
 ```powershell
-python app.py
+python app.py --serve --area test --no-window --public --demo2 demo_videos\library.mp4
 ```
 
-The app loads pretrained YOLO11n once, opens the default webcam (index `0`), and
-detects people in each frame. Red bounding boxes outline people, with confidence labels.
-The OpenCV dashboard also displays the current people count, crowd level, and
-FPS averaged over the latest 30 frames. FPS measures the preview loop throughput,
-including capture and detection, rather than the webcam's advertised frame rate.
-Model loading and camera startup are excluded. Counts are
-computed independently for each frame; they do not track unique visitors or
-accumulate over time.
-Only people with confidence of at least `0.5` are displayed; other object classes
-are ignored. Press **Q**, **Escape**, or close the window to stop. **Ctrl+C** in the
-terminal also stops it. The camera and preview windows are released on exit,
-including when startup or frame capture fails.
+- User view (map): <http://localhost:8000>
+- Admin: <http://localhost:8000/detect.html>. Live video with boxes, a **Camera view** switch for
+  Demo 1 / Demo 2, **This camera counts for** (pick an area, or *Not sending counts* to pause),
+  and the phone QR code.
+- Phones: scan the QR code on the admin page. The `trycloudflare.com` link changes every run.
 
-### Options
+### B. With the fixed Render link (for judges)
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `--camera` | `0` | Webcam index; use `1` to try another camera. |
-| `--confidence` | `0.5` | Minimum person detection confidence, from `0` to `1`. |
-| `--moderate-threshold` | `5` | Inclusive person count at which the crowd becomes Moderate. |
-| `--high-threshold` | `15` | Inclusive person count at which the crowd becomes High. |
-
-Run `python app.py --help` to see the available options. If the camera cannot
-open, check the connection, OS camera permissions, and other apps using it.
-
-The webcam requests **1280 x 720 (720p)** capture for a sharper preview. Actual
-resolution depends on camera support. Change `CAMERA_WIDTH` and `CAMERA_HEIGHT`
-in `config/settings.py` to request a different resolution.
-
-The first run downloads `yolo11n.pt` through Ultralytics and needs internet access.
-Later runs use the local file. For offline setup, put downloaded `yolo11n.pt`
-weights in the project root before starting. Weights are excluded from Git.
-See the [Ultralytics YOLO11 documentation](https://docs.ultralytics.com/models/yolo11/)
-and [prediction API](https://docs.ultralytics.com/modes/predict/) for model details.
-
-To change the minimum confidence:
+The user view is hosted at **<https://xcelerate-sqyz.onrender.com>**. The laptop still runs
+the cameras and sends counts up with a secret key (`QS_CAMERA_KEY` from Render's
+**Environment** tab):
 
 ```powershell
-python app.py --confidence 0.7
+python app.py --serve --no-window --cloud https://xcelerate-sqyz.onrender.com --cloud-key (Read-Host "Render camera key")
 ```
 
-Use a value between `0` and `1`. Higher thresholds show fewer, more confident
-detections. Defaults live in `config/settings.py`.
+`--cloud` defaults to Demo 1 (`--area test`) and also starts the Demo 2 clip
+(`--no-demo2` to skip it). The admin page's QR code becomes the Render link. Demo 1 and
+Demo 2 show **Live camera** on Render while the laptop is running; about a minute after it
+stops they show **Camera offline**, and the rest of the map keeps working.
 
-Crowd levels use absolute person counts: **Low** for 0-4, **Moderate** for 5-14,
-and **High** for 15 or more people. To configure the inclusive lower bounds:
+Render's free plan sleeps after ~15 minutes without visitors; the first visit then takes
+30-60 s. The laptop's counts keep it awake, so start the command a few minutes before you present.
+
+### C. Backup: no working webcam
+
+Count people in the clip instead of the webcam:
 
 ```powershell
-python app.py --moderate-threshold 3 --high-threshold 10
+python app.py --serve --area test2 --no-window --public --video demo_videos\library.mp4
 ```
 
-Thresholds must be integers satisfying `0 < moderate < high`. Set persistent
-defaults with `CROWD_MODERATE_THRESHOLD` and `CROWD_HIGH_THRESHOLD` in
-`config/settings.py`. These local preview thresholds are independent of the
-backend's capacity-based occupancy levels.
+Stop any of these with **Ctrl+C**. Leave out `--no-window` to also get the OpenCV window.
 
-This local preview runs independently of the browser camera and backend. See
-[BACKEND.md](BACKEND.md) for the web application setup.
+## Options
 
-## Windows startup error: WinError 4551
+| Option | What it does |
+| --- | --- |
+| `--serve` | Starts the backend in the same process. |
+| `--area ID` | Study area the camera counts for (`test` = Demo 1, `test2` = Demo 2). `--list-areas` prints them all. |
+| `--no-window` | No OpenCV window; watch the boxed video on the admin page. |
+| `--public` | Public `trycloudflare.com` link + QR code for phones. Admin and video stay private. |
+| `--cloud URL` / `--cloud-key KEY` | Also send counts to the hosted user view (Render). |
+| `--demo2 CLIP` / `--no-demo2` | Run a looping clip as a second camera (Demo 2), or don't. |
+| `--video CLIP` / `--speed N` | Use a clip instead of the webcam; `--speed 0.25` plays it at quarter speed. |
+| `--camera N` | Webcam index (`1` for a second camera). |
+| `--confidence C` | Minimum detection confidence, 0-1 (default 0.5). |
+| `--api URL` | Publish to a backend elsewhere instead of this laptop. |
 
-If startup names `torch/lib/c10.dll` and says an Application Control policy
-blocked it, Windows prevented PyTorch from loading before YOLO could open its
-weights. Downloading `yolo11n.pt` does not fix this error.
+Run `python app.py --help` for the full list.
 
-The device administrator needs to review the blocked PyTorch binaries in
-**Event Viewer > Applications and Services Logs > Microsoft > Windows >
-CodeIntegrity > Operational** (event `3077`) and approve the installation under
-the device's application-control policy. See Microsoft's
-[App Control troubleshooting guide](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/appcontrol-debugging-and-troubleshooting).
-An approved development environment is another option if the policy cannot be
-changed on this device.
+## How counting works
 
-After the installation is allowed, verify it in the same terminal/interpreter
-used to launch the app:
+- **YOLO11n** finds people in each frame (`detection/detector.py`); overlapping and
+  nested duplicate boxes are removed (`detection/dedupe.py`).
+- **Counting zones.** A clip can have a `<name>.zones.json` next to it that marks the study
+  areas. Only those are counted, so glass, reflections and other floors are ignored, and
+  each zone is cut from the full-resolution frame so far-away people look bigger to YOLO
+  (`detection/zones.py`). On the library clip this counts 7 of 7 people (average error ~0.2).
+  Clips without zones are scanned in overlapping tiles instead (`detection/tiled.py`).
+- **Steady numbers.** The published count is a rolling median of the last 31 frames, sent
+  every 3 s (`config/settings.py`).
+- **% busy** compares a study area with the busiest it has been in the last two weeks, so
+  100% means as busy as it gets. A building's number is the average of its areas.
 
-```powershell
-python -c "import torch; print(torch.__version__)"
-python app.py
-```
+## What's where
 
-## Phase 2 - Webcam functionality
-
-- [x] Implement `CameraHandler` class
-- [x] Connect to default webcam
-- [x] Display continuous live footage
-- [x] Add proper camera cleanup
-
-## Phase 3 - YOLO person detection
-
-- [x] Load pretrained YOLO11n model
-- [x] Detect people in webcam frames
-- [x] Draw bounding boxes around people
-- [x] Filter detections by confidence
-
-## Phase 4 - Counting and classification
-
-- [x] Implement `PeopleCounter` class
-- [x] Count detections in each frame
-- [x] Implement `CrowdClassifier` class
-- [x] Create configurable crowd thresholds
-
-## Phase 5 - User interface
-
-Days 4-5 · 4/4 complete
-
-- [x] Create `Dashboard` class
-- [x] Display annotated live footage
-- [x] Show people count and crowd level
-- [x] Display FPS
-
-The local dashboard is implemented in `ui/dashboard.py` and starts with
-`python app.py`. Press **Q**, **Escape**, or close the window to exit.
+| Path | What it is |
+| --- | --- |
+| `app.py` | Runs the camera(s), YOLO, the counts and (with `--serve`) the backend. |
+| `backend/` | FastAPI + SQLite API. `campus.py` lists the buildings and floors; see [BACKEND.md](BACKEND.md). |
+| `frontend-samples/student.html` | User view: the campus map and building sheets. |
+| `frontend-samples/detect.html` + `detect-live.js` + `admin-theme.css` | Admin page: live video, camera switch, area picker, QR code. |
+| `camera/`, `detection/`, `ui/`, `utils/` | Webcam and video input, detection, the OpenCV window, publishing and the phone link. |
+| `demo_videos/` | The Demo 2 clip and its counting zones. |
+| `render.yaml`, `requirements-web.txt` | Render hosting: the website only, no YOLO. |
 
 ## Tests
 
-Run automated filtering, counting, classification, annotation, camera lifecycle,
-dashboard FPS, and preview checks without a webcam or model download:
+No webcam or model download needed:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-## Run the full demo (YOLO camera + live student page)
+## Troubleshooting
 
-One command starts the backend and the YOLO camera, and publishes the live count for one study area:
+**The camera won't open.** Check the connection, the OS camera permission, and that no
+other app (Zoom, Teams, a browser tab) is using it. Try `--camera 1`.
 
-```bash
-python app.py --serve --area w2 --no-window
-```
-
-Then open two browser tabs:
-
-- http://localhost:8000/detect.html — the admin page shows YOLO's live video with boxes, plus its count, confidence and FPS. The browser camera is switched off while YOLO runs and comes back when you stop it.
-- http://localhost:8000 — the *Weldon Library · Group study tables* card shows the camera's count with a **● Live camera** badge.
-
-Stop with Ctrl+C in the terminal. Leave out `--no-window` to also get the OpenCV window (which shows `Live -> w2` in green while counts reach the backend).
-
-### Show Demo 1 on Render
-
-Copy the service's HTTPS URL and its `QS_CAMERA_KEY` from Render's **Environment** tab. On the camera laptop, run:
-
-```powershell
-python app.py --serve --no-window --cloud "https://xcelerate-sqyz.onrender.com" --cloud-key (Read-Host "Render camera key")
-```
-
-`--cloud` defaults to the Demo 1 camera ID (`test`). With `--serve`, it also
-starts the bundled Demo 2 video. Use `--demo2 path/to/clip.mp4` for a different
-clip or `--no-demo2` to run only the webcam.
-
-Open <http://localhost:8000/detect.html>. Use **Camera view** to switch the
-preview and **This camera counts for** to choose an area for that feed. Choose
-**Not sending counts** to pause publishing while keeping the preview open.
-Area changes apply to both the local dashboard and Render until the app restarts.
-The Render home page polls for updates every three seconds and shows Demo 1
-online while its latest detection is at most 60 seconds old. Only counts,
-confidence and timestamps are published. Keep the camera command running
-during the demo.
-
-### Share it with phones (`--public`)
-
-```bash
-python app.py --serve --area w2 --no-window --public
-```
-
-This prints a public `https://….trycloudflare.com` link and shows its QR code on the admin page. Anyone can open it on their phone, on any network. **Only the student page is public:** the admin page, the video stream and sending counts are blocked for anyone coming through the link, so video never leaves the laptop. The link changes every run and closes when you stop the app.
-
-One-time setup: `winget install Cloudflare.cloudflared` (Mac: `brew install cloudflared`), then open a new terminal.
-
-| Option | What it does |
-| --- | --- |
-| `--area w2` | Study area this camera covers; publishes the count every 3 s. Omit it to run the camera on its own, as before. |
-| `--serve` | Starts the backend in the same process. Without it, run `uvicorn backend.main:app --reload` in another terminal. |
-| `--no-window` | Skips the OpenCV window; watch the boxed video on the admin page instead (needs `--serve`). |
-| `--public` | Shares the student page at a public https link with a QR code (needs `--serve` and cloudflared). |
-| `--list-areas` | Prints every area id (`w1`–`w4`, `t1`, `t2`, `u1`, `u2`, `l1`, `l2`, `m1`) and exits. |
-| `--api URL` | Publish to a backend elsewhere, e.g. a teammate's laptop or a hosted URL. |
-
-The count is a rolling median of the last 5 frames (`SMOOTHING_WINDOW` in `config/settings.py`), so a single missed detection doesn't make the live number flicker. Only counts leave the laptop; video frames never do.
-
-Run the new tests with `python -m unittest tests.test_smoother tests.test_publisher tests.test_stream tests.test_public`.
+**Windows: WinError 4551 naming `torch/lib/c10.dll`.** An Application Control policy blocked
+PyTorch before YOLO could load; downloading `yolo11n.pt` won't fix it. The device
+administrator needs to approve the blocked binaries (Event Viewer > Applications and
+Services Logs > Microsoft > Windows > CodeIntegrity > Operational, event 3077). See
+Microsoft's [App Control troubleshooting guide](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/appcontrol-debugging-and-troubleshooting).
+Then check with `python -c "import torch; print(torch.__version__)"`.

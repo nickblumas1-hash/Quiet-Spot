@@ -88,16 +88,13 @@ class BusynessTests(unittest.TestCase):
             sims = conn.execute("SELECT COUNT(*) FROM readings WHERE area_id='test' AND source='sim'").fetchone()[0]
         self.assertEqual(sims, 0)
 
-    def test_home_serves_the_new_student_page_and_keeps_jacobs_original(self):
-        home = self.client.get("/")
+    def test_home_serves_the_map_and_old_links_land_on_it(self):
         if not (self.main.FRONTEND / "student.html").is_file():
             self.skipTest("student.html not present")
-        self.assertIn("Campus right now", home.text)
-        original = self.client.get("/index.html")
-        if original.status_code == 200:
-            self.assertNotIn("Campus right now", original.text)
-            self.assertIn("@view-transition", original.text)
-
+        self.assertIn("Campus right now", self.client.get("/").text)
+        old = self.client.get("/index.html", follow_redirects=False)
+        self.assertEqual(old.status_code, 301)
+        self.assertEqual(old.headers["location"], "/")
 
 if __name__ == "__main__":
     unittest.main()

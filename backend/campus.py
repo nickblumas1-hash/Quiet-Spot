@@ -1,7 +1,7 @@
 """Static campus layout: buildings -> study areas.
 
-Mirrors the CAMPUS list in frontend-samples/index.html so the frontend can
-merge API data by area id. `base` is the typical peak-hour fill ratio used
+The map page (frontend-samples/student.html) lists the same building ids in its
+PLACES table to place each building's tag on the map. `base` is the typical peak-hour fill ratio used
 only to generate realistic synthetic history for areas without a camera.
 `capacity` sizes that synthetic history; the student page shows a busyness
 score instead, since real rooms don't have a fixed number of seats.

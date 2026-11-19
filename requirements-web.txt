@@ -1,0 +1,7 @@
+# Just the website (user view + API) for hosting on Render. No YOLO, OpenCV or PyTorch:
+# the camera laptop runs those and only sends head counts up, so Render never needs them.
+# The laptop itself uses requirements.txt.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+tzdata
+segno

@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -509,15 +509,13 @@ def camera_stream(feed: str = "1", view: Literal["processed", "original"] = "pro
 _ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = Path(os.environ.get("QS_FRONTEND", _ROOT / "frontend-samples"))
 
-# Jacob's pages stay untouched: when served from here, each page gets its
-# live-data hook script injected just before </body>. student.html is the new
-# student view and needs no hook; Jacob's original stays at /index.html.
-_HOOKS = {"index.html": "live.js", "detect.html": "detect-live.js", "student.html": None}
+# Pages: student.html is the user view (map). detect.html is Jacob's admin page; when
+# served from here it gets its live-data hook script injected just before </body>.
+_HOOKS = {"detect.html": "detect-live.js", "student.html": None}
 
-# Added to Jacob's pages' <head>: smooth cross-fades between pages (Chrome/Edge/Safari
-# that support it; others just navigate normally) and the typeface the admin restyle uses.
+# Added to the admin page's <head>: smooth cross-fades between pages (browsers that
+# support it; others just navigate normally) and the typeface the admin restyle uses.
 _HEAD_EXTRAS = {
-    "index.html": "<style>@view-transition{navigation:auto}</style>",
     "detect.html": (
         "<style>@view-transition{navigation:auto}"
         "#qs-yolo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}"
@@ -549,6 +547,7 @@ def _serve_page(name: str, request: Request) -> HTMLResponse:
     if name == "detect.html":
         # Same labels as the user page's switch from the very first paint.
         html = html.replace(">Student view</a>", ">User view</a>", 1)
+        html = html.replace('href="index.html">', 'href="/">', 1)
         html = html.replace(">Admin · Camera monitor</a>", ">Admin</a>", 1)
     if name == "detect.html" and camera_frames is not None and camera_frames.is_active():
         # YOLO is running: send the admin page already in YOLO mode (video, status, hidden
@@ -573,9 +572,8 @@ def _serve_page(name: str, request: Request) -> HTMLResponse:
 
 @app.get("/", include_in_schema=False)
 def home_page(request: Request):
-    """The new student view when present, otherwise Jacob's original."""
-    name = "student.html" if (FRONTEND / "student.html").is_file() else "index.html"
-    return _serve_page(name, request)
+    """The user view: the campus map."""
+    return _serve_page("student.html", request)
 
 
 @app.get("/student.html", include_in_schema=False)
@@ -584,8 +582,9 @@ def student_page(request: Request):
 
 
 @app.get("/index.html", include_in_schema=False)
-def index_page_named(request: Request):
-    return _serve_page("index.html", request)
+def old_index_page():
+    """The pre-redesign page was retired; old links land on the map."""
+    return RedirectResponse("/", status_code=301)
 
 
 @app.get("/detect.html", include_in_schema=False)
