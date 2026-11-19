@@ -168,14 +168,18 @@ def compared_to_usual(conn, area_id: str, count: int, now: int):
 
 _sim_lock = threading.Lock()
 OLD_HISTORY_STEP = 3  # history older than a day is seeded every 15 min instead of 5: 3x faster first start
+SIM_BATCH_SIZE = 500  # Release the SQLite writer between small history batches.
 
 
 def fill_sim(conn, now: int):
-    """Top up synthetic readings for every area up to `now` (and seed history on first run)."""
-    with _sim_lock:  # the startup thread and a request must not seed the same rows twice
+    """Top up history, committing it before releasing the seeder lock.
+
+    Call before other work on this connection: each batch is its own transaction,
+    so no history write lock stays held while a request computes its response.
+    """
+    with _sim_lock:
         floor_now = now - now % BUCKET_S
         recent = floor_now - 86400
-        rows = []
         for area_id, area in AREAS.items():
             if is_test(area):
                 continue  # Only a real camera ever reports for a test area.
@@ -185,14 +189,21 @@ def fill_sim(conn, now: int):
             start = (last + BUCKET_S) if last else floor_now - SEED_DAYS * 86400
             start = max(start, floor_now - SEED_DAYS * 86400)
             ts = start
+            # Generate an area's data before starting a write transaction, leaving
+            # the database available to camera posts during the expensive work.
+            rows = []
             while ts <= floor_now:
                 dt = datetime.fromtimestamp(ts, TZ)
                 rows.append((area_id, ts, synthetic_count(area, dt), None, "sim"))
                 ts += BUCKET_S if ts >= recent else BUCKET_S * OLD_HISTORY_STEP
-        if rows:
-            conn.executemany(
-                "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?,?)", rows
-            )
+            for offset in range(0, len(rows), SIM_BATCH_SIZE):
+                conn.executemany(
+                    "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?,?)",
+                    rows[offset:offset + SIM_BATCH_SIZE],
+                )
+                # The next seeder must see these rows. Previously this commit
+                # happened after _sim_lock was released (and after response reads).
+                conn.commit()
 
 
 def area_state(conn, area_id: str, now: int) -> dict:

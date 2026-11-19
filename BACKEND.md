@@ -58,3 +58,9 @@ Files: `backend/main.py` (API), `backend/campus.py` (buildings and floors: edit 
 places, and add the building's map position to `PLACES` in `student.html`),
 `backend/simulate.py` (synthetic data), `backend/db.py` (SQLite). The database lives at
 `data/quietspot.db` (override with `QS_DB`); delete it to reseed.
+
+SQLite uses write-ahead logging so dashboard reads can run alongside camera writes.
+History is generated outside write transactions and saved in batches of 500 rows;
+each batch commits before another seeding request can start. Connections wait up to
+10 seconds for a busy writer and roll back failed transactions. The user page waits
+for each campus request to finish before scheduling its next poll.

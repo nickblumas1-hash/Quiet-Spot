@@ -510,11 +510,14 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     } catch (e) {
       $("live").classList.add("down");
       $("liveText").textContent = "Can't reach the server, retrying";
+    } finally {
+      // Wait for this request to finish before polling again. Slow startup must
+      // not accumulate overlapping campus requests and more database contention.
+      setTimeout(refresh, 3000);
     }
   }
 
   refresh();
-  setInterval(refresh, 3000);
 })();
 </script>
 </body>
