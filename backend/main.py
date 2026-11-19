@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import mean
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request
@@ -38,6 +39,7 @@ except ImportError:
 
 TZ = ZoneInfo("America/Toronto")
 LIVE_WINDOW_S = 60          # a camera reading this recent makes an area "live"
+CAMERA_CLOCK_SKEW_S = 10    # tolerate a laptop clock running slightly ahead
 HISTORY_POINTS = 24         # sparkline length the frontend expects
 BUCKET_S = SLOT_MIN * 60    # 5-minute buckets
 SEED_DAYS = 21              # synthetic history: three of each weekday for "usual" levels
@@ -66,6 +68,7 @@ _ADMIN_ONLY_PATHS = {
 # On a public host (Render), only the camera laptop may post counts: it sends this
 # shared secret in an X-QS-Key header. Unset (the laptop's own backend) = no check.
 CAMERA_KEY = os.environ.get("QS_CAMERA_KEY") or None
+ON_RENDER = os.environ.get("RENDER") == "true"
 _READINGS_PATH = re.compile(r"^/api/areas/[\w-]+/readings$")
 
 
@@ -74,7 +77,7 @@ def has_camera_key(request: Request) -> bool:
 
 
 def is_public_request(request: Request) -> bool:
-    return any(header in request.headers for header in _TUNNEL_HEADERS)
+    return ON_RENDER or any(header in request.headers for header in _TUNNEL_HEADERS)
 
 
 @app.middleware("http")
@@ -198,7 +201,7 @@ def area_state(conn, area_id: str, now: int) -> dict:
 
     cam = conn.execute(
         "SELECT count, avg_conf, ts FROM readings WHERE area_id=? AND source='camera' "
-        "ORDER BY ts DESC LIMIT 1", (area_id,)
+        "ORDER BY ts DESC, id DESC LIMIT 1", (area_id,)
     ).fetchone()
     live = bool(cam and now - cam["ts"] <= LIVE_WINDOW_S)
     if live:
@@ -286,6 +289,7 @@ def quietest_later(conn, area_id: str, now: int):
 class Reading(BaseModel):
     count: int = Field(ge=0, le=2000)
     avg_conf: float | None = Field(default=None, ge=0, le=1)
+    timestamp: int | None = Field(default=None, ge=1, strict=True, description="Unix seconds at detection")
 
 
 @app.on_event("startup")
@@ -403,16 +407,39 @@ def post_reading(area_id: str, reading: Reading, request: Request):
         raise HTTPException(403, "Wrong or missing camera key")
     if area_id not in AREAS:
         raise HTTPException(404, "Unknown area")
+    now = int(time.time())
+    timestamp = now if reading.timestamp is None else reading.timestamp
+    if timestamp > now + CAMERA_CLOCK_SKEW_S:
+        raise HTTPException(422, "Camera timestamp is ahead of the server clock")
+    timestamp = min(timestamp, now)
     with db.connect() as conn:
         conn.execute(
             "INSERT INTO readings(area_id, ts, count, avg_conf, source) VALUES (?,?,?,?, 'camera')",
-            (area_id, int(time.time()), reading.count, reading.avg_conf),
+            (area_id, timestamp, reading.count, reading.avg_conf),
         )
     return {"ok": True, "area_id": area_id, "count": reading.count}
 
 
 def _feed(name: str):
     return _frames.for_feed(name) if _frames is not None else None
+
+
+class CameraArea(BaseModel):
+    area_id: str | None
+
+
+@app.put("/api/camera")
+def set_camera_area(selection: CameraArea, request: Request, feed: str = "1"):
+    origin = request.headers.get("origin")
+    local_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if request.url.hostname not in {"localhost", "127.0.0.1", "::1"} or (origin and origin != local_origin):
+        raise HTTPException(403, "Change camera areas from the local Admin page")
+    if selection.area_id is not None and selection.area_id not in AREAS:
+        raise HTTPException(404, "Unknown area")
+    buffer = _feed(feed)
+    if buffer is None or not buffer.set_area(selection.area_id):
+        raise HTTPException(409, "This camera feed is not running")
+    return {"area_id": selection.area_id}
 
 
 @app.get("/api/camera")
@@ -455,8 +482,8 @@ def share_link():
 
 
 @app.get("/api/stream")
-def camera_stream(feed: str = "1"):
-    """YOLO's annotated video as an MJPEG stream (an <img> tag can show it directly)."""
+def camera_stream(feed: str = "1", view: Literal["processed", "original"] = "processed"):
+    """Serve either view of a YOLO feed as MJPEG for the local Admin page."""
     buffer = _feed(feed)
     if buffer is None or not buffer.is_active():
         raise HTTPException(503, "No YOLO camera running. Start one with: python app.py --serve --area test")
@@ -464,7 +491,7 @@ def camera_stream(feed: str = "1"):
     def frames():
         seq = 0
         while True:
-            item = buffer.wait_for_frame(seq, timeout=5)
+            item = buffer.wait_for_frame(seq, timeout=5, original=view == "original")
             if item is None:
                 return  # Camera stopped; end the stream so the page can fall back.
             seq, jpeg = item
@@ -494,8 +521,8 @@ _HEAD_EXTRAS = {
     "detect.html": (
         "<style>@view-transition{navigation:auto}"
         "#qs-yolo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}"
-        "body.qs-yolo #out,body.qs-yolo #empty,body.qs-yolo .tabs,body.qs-yolo .pane-ctl,"
-        "body.qs-yolo #viewBtn,body.qs-yolo #origView{display:none!important}</style>"
+        "body.qs-yolo #out,body.qs-yolo #empty,body.qs-yolo .qs-browser-only,"
+        "body.qs-yolo .pane-ctl{display:none!important}</style>"
         '<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900'
         '&display=swap" rel="stylesheet">'
     ),
@@ -529,7 +556,7 @@ def _serve_page(name: str, request: Request) -> HTMLResponse:
         html = html.replace("<body>", '<body class="qs-yolo">', 1)
         html = html.replace("Loading detection model…", "Camera live", 1)
         stage = '<div class="stage drop" id="procStage">'
-        html = html.replace(stage, stage + '<img id="qs-yolo" src="/api/stream" '
+        html = html.replace(stage, stage + '<img id="qs-yolo" data-feed="1" src="/api/stream" '
                             'alt="YOLO11n live view with a box around each detected person">', 1)
     extras = _HEAD_EXTRAS.get(name)
     if name == "detect.html":

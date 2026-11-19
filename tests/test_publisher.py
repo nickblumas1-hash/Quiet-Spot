@@ -9,6 +9,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import patch
 
 from utils.publisher import CountPublisher, fetch_areas
 
@@ -52,22 +53,37 @@ class CountPublisherStubTests(unittest.TestCase):
     def test_sends_latest_count_and_rounded_confidence(self):
         publisher = CountPublisher("w2", api_url=self.url)
         publisher.update(2, 0.5)
-        publisher.update(3, 0.87654)  # only the newest value is sent
+        with patch("utils.publisher.time.time", return_value=1_800_000_000):
+            publisher.update(3, 0.87654)  # only the newest value is sent
         self.assertTrue(publisher.send_once())
         self.assertEqual(RecordingHandler.received,
-                         [("/api/areas/w2/readings", {"count": 3, "avg_conf": 0.877})])
+                         [("/api/areas/w2/readings", {"count": 3, "timestamp": 1_800_000_000, "avg_conf": 0.877})])
         self.assertIsNone(publisher.last_error)
         self.assertTrue(publisher.status.startswith("Live -> w2"))
 
     def test_no_people_sends_count_without_confidence(self):
         publisher = CountPublisher("w2", api_url=self.url)
-        publisher.update(0, None)
+        with patch("utils.publisher.time.time", return_value=1_800_000_000):
+            publisher.update(0, None)
         publisher.send_once()
-        self.assertEqual(RecordingHandler.received[-1][1], {"count": 0})
+        self.assertEqual(RecordingHandler.received[-1][1], {"count": 0, "timestamp": 1_800_000_000})
 
     def test_nothing_is_sent_before_the_first_frame(self):
         self.assertFalse(CountPublisher("w2", api_url=self.url).send_once())
         self.assertEqual(RecordingHandler.received, [])
+
+    def test_reassignment_and_pause_do_not_reuse_the_old_area_or_reading(self):
+        publisher = CountPublisher("test", api_url=self.url)
+        publisher.update(5)
+        publisher.set_area("w2")
+        self.assertFalse(publisher.send_once())
+        publisher.update(3)
+        self.assertTrue(publisher.send_once())
+        publisher.set_area(None)
+        publisher.update(9)
+        self.assertFalse(publisher.send_once())
+        self.assertEqual([(path, body["count"]) for path, body in RecordingHandler.received],
+                         [("/api/areas/w2/readings", 3)])
 
     def test_unknown_area_is_reported_not_raised(self):
         publisher = CountPublisher("zz", api_url=self.url)

@@ -282,6 +282,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   const pct = n => `${n}% busy`;
   const where = a => a.floor ? `${a.name}, floor ${a.floor}` : a.name;
   const badge = a => a.live ? '<span class="cam"><span class="dot"></span>Live camera</span>' : "";
+  const peopleCount = n => `${n} ${n === 1 ? "person" : "people"}`;
 
   let data = null, layoutKey = "", selected = null, forecastTimer = null;
 
@@ -299,8 +300,14 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     }
     return [...demos, ...rest];
   }
-  const areaWord = b => b.demo ? (b.areas[0].live ? "Live camera" : "Camera offline")
-    : b.areas.length === 1 ? b.areas[0].name : `${b.areas.length} ${b.areas.every(a => /^Floor|^Basement|^Mezz/.test(a.name)) ? "floors" : "areas"}`;
+  function areaWord(b) {
+    if (b.demo) {
+      const camera = b.areas[0];
+      return camera.live ? `Camera online · ${peopleCount(camera.count)}` : "Camera offline";
+    }
+    if (b.areas.length === 1) return b.areas[0].name;
+    return `${b.areas.length} ${b.areas.every(a => /^Floor|^Basement|^Mezz/.test(a.name)) ? "floors" : "areas"}`;
+  }
 
   // ---------- sheet states (phone): peek / half / full ----------
   function setState(state) { sheet.dataset.state = state; }
@@ -377,8 +384,10 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   }
 
   function updateList(groups) {
-    $("sheetSub").textContent = selected ? $("sheetSub").textContent
-      : `${groups.filter(b => b.demo).length} live cameras and ${groups.filter(b => !b.demo).length} buildings. Tap one for details.`;
+    if (!selected) {
+      const online = groups.filter(b => b.demo && b.areas[0].live).length;
+      $("sheetSub").textContent = `${online} ${online === 1 ? "camera" : "cameras"} online · ${groups.filter(b => !b.demo).length} buildings`;
+    }
     for (const b of groups) {
       const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
       const row = document.querySelector(`.brow[data-id="${CSS.escape(b.id)}"]`);
@@ -389,7 +398,8 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
         row.querySelector(".score b").textContent = lv.label;
         row.querySelector(".score small").textContent = avg == null ? "" : pct(avg);
         row.querySelector(".fill span").style.width = `${avg ?? 0}%`;
-        row.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. Show floors and today's busyness.`);
+        row.setAttribute("aria-label", b.demo ? `${b.name}: ${areaWord(b)}. Show details.`
+          : `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. Show floors and today's busyness.`);
       }
       const pin = document.querySelector(`.pin[data-id="${CSS.escape(b.id)}"]`);
       if (pin) {
@@ -437,13 +447,13 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     if (!b) return closeDetail();
     const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
     $("sheetTitle").textContent = b.name;
-    $("sheetSub").textContent = b.demo ? (b.areas[0].live ? "Counted live by camera" : "Camera offline: start it on the laptop")
+    $("sheetSub").textContent = b.demo ? (b.areas[0].live ? "Camera online" : "Camera offline. Start the camera on the laptop.")
       : b.areas.length > 1 ? `Average of ${b.areas.length} ${areaWord(b).split(" ")[1]}` : areaWord(b);
     const big = $("dBig");
     big.className = `big ${lv.key}`;
     big.innerHTML = avg == null ? `<span>${esc(lv.label)}</span>`
       : `<b>${avg}%</b><span>${esc(lv.label)}</span><small>${b.demo
-          ? (b.areas[0].count != null ? `${b.areas[0].count} ${b.areas[0].count === 1 ? "person" : "people"} in view right now` : "")
+          ? `${peopleCount(b.areas[0].count)} in view right now`
           : b.areas.some(a => a.live) ? "Counted live by camera" : "Typical for right now"}</small>`;
     $("dToday").hidden = !!b.demo;
     $("dFloorsTitle").hidden = $("dFloors").hidden = !!b.demo;

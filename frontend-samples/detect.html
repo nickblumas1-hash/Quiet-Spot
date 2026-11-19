@@ -49,6 +49,7 @@ header{border-bottom:1px solid var(--line);background:var(--surface)}
 /* source toolbar */
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:20px 0}
 .tabs{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tabs[hidden]{display:none}
 .tab{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:none;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
 .tab[aria-selected="true"]{background:var(--ink);color:var(--bg)}
 .btn,select{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;transition:transform .12s,border-color .15s}
@@ -108,10 +109,18 @@ aside{display:grid;gap:16px;align-content:start}
     <p>Staff only. Check a camera's feed and detections before its count goes live in the student view.</p>
   </div>
   <div class="toolbar">
-    <div class="tabs" role="tablist" aria-label="Input source">
+    <div class="tabs qs-browser-only" role="tablist" aria-label="Input source">
       <button class="tab" role="tab" data-src="camera" aria-selected="true">Camera</button>
       <button class="tab" role="tab" data-src="file" aria-selected="false">Upload image or video</button>
     </div>
+
+    <label id="qs-feeds" hidden>
+      <span class="sr">Camera view</span>
+      <select id="qs-feed">
+        <option value="1">Demo 1 · Camera</option>
+        <option value="2" disabled>Demo 2 · Video</option>
+      </select>
+    </label>
 
     <div class="pane-ctl on" id="ctl-camera">
       <label><span class="sr">Camera</span><select id="camSelect"><option>Allow camera access to list devices</option></select></label>
@@ -186,12 +195,15 @@ let src=null, running=false, stream=null, minConf=.5, capacity=20, lastT=0;
 
 function setStatus(cls,text){const s=$("#status");s.className="status "+cls;s.querySelector("span").textContent=text;}
 
-cocoSsd.load({base:"lite_mobilenet_v2"}).then(m=>{model=m;setStatus("ready","Model ready");})
-  .catch(()=>setStatus("","Model failed to load. Check the internet connection."));
+if(typeof cocoSsd!=="undefined"){
+  cocoSsd.load({base:"lite_mobilenet_v2"}).then(m=>{model=m;setStatus("ready","Model ready");})
+    .catch(()=>setStatus("","Model failed to load. Check the internet connection."));
+}else setStatus("","Model failed to load. Check the internet connection.");
 
 /* ---- source tabs ---- */
-document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
-  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===t));
+const sourceTabs=document.querySelectorAll("[data-src]");
+sourceTabs.forEach(t=>t.onclick=()=>{
+  sourceTabs.forEach(x=>x.setAttribute("aria-selected",x===t));
   $("#ctl-camera").classList.toggle("on",t.dataset.src==="camera");
   $("#ctl-file").classList.toggle("on",t.dataset.src==="file");
 });

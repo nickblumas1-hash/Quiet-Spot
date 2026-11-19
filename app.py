@@ -68,6 +68,7 @@ def draw_publish_status(frame, text: str, ok: bool):
 
 DEMO2_CONFIDENCE = 0.25  # Far-away people in a wide clip score lower; tiles + dedupe keep it honest.
 DEMO2_TILES = (2, 2)
+DEMO2_VIDEO = Path(__file__).resolve().parent / "demo_videos" / "library.mp4"
 ZONE_CONFIDENCE = 0.3    # Inside counting zones: tuned on demo_videos/library.mp4 (7 people, ~0.3 average error).
 
 
@@ -101,18 +102,21 @@ def make_detector(confidence: float, video: str | None = None):
     return TiledDetector(PersonDetector(confidence=confidence), *DEMO2_TILES), None
 
 
-def make_publisher(area_id: str, api_url: str, cloud_url: str | None = None, cloud_key: str | None = None):
+def make_publisher(area_id: str | None, api_url: str, cloud_url: str | None = None,
+                   cloud_key: str | None = None, *, local_key: str | None = None):
     """Counts go to the laptop's backend, and also to the cloud copy (Render) if given."""
-    local = CountPublisher(area_id, api_url=api_url)
+    local = CountPublisher(area_id, api_url=api_url, api_key=local_key)
     if not cloud_url:
         return local
-    return PublisherGroup([local, CountPublisher(area_id, api_url=cloud_url, api_key=cloud_key, timeout=5.0)])
+    cloud = CountPublisher(area_id, api_url=cloud_url, api_key=cloud_key, timeout=5.0)
+    return PublisherGroup([cloud, local])
 
 
 def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, stream,
                      moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
                      high_threshold: int = CROWD_HIGH_THRESHOLD,
-                     cloud_url: str | None = None, cloud_key: str | None = None):
+                     cloud_url: str | None = None, cloud_key: str | None = None,
+                     local_key: str | None = None):
     """Run YOLO on a looping clip in the background as a second camera (Demo 2).
 
     Loads its own model copy, counts people on overlapping tiles (the clip is a
@@ -121,17 +125,19 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
     """
     import threading
 
-    detector, zones = make_detector(DEMO2_CONFIDENCE, video)
     classifier = CrowdClassifier(moderate_threshold, high_threshold)
-    publisher = make_publisher(area_id, api_url, cloud_url, cloud_key)
+    publisher = make_publisher(area_id, api_url, cloud_url, cloud_key, local_key=local_key)
     stop = threading.Event()
 
     def loop():
         counter, smoother = PeopleCounter(), CountSmoother(SMOOTHING_WINDOW)
         fps, last = 0.0, time.monotonic()
         try:
+            detector, zones = make_detector(DEMO2_CONFIDENCE, video)
             with VideoFileSource(video, speed=speed) as source:
                 publisher.start()
+                if stream is not None:
+                    stream.attach_publisher(publisher)
                 while not stop.is_set():
                     frame = source.read_frame()
                     people = suppress_nested(detector.detect(frame))
@@ -155,10 +161,12 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
                                 "confidences": [round(p.confidence, 3) for p in people],
                                 "crowd_level": crowd_level, "area_id": area_id,
                                 "fps": round(fps, 1), "model": "YOLO11n", "source": "video",
-                            })
+                            }, original_jpeg=encode_for_stream(frame))
         except Exception as error:  # Keep Demo 1 running even if the clip fails.
             print(f"Demo 2 stopped: {error}", file=sys.stderr)
         finally:
+            if stream is not None:
+                stream.attach_publisher(None)
             publisher.stop()
 
     thread = threading.Thread(target=loop, name="demo2-feed", daemon=True)
@@ -171,7 +179,7 @@ def run_preview(
     confidence: float = CONFIDENCE_THRESHOLD,
     moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
     high_threshold: int = CROWD_HIGH_THRESHOLD,
-    publisher: CountPublisher | None = None,
+    publisher: CountPublisher | PublisherGroup | None = None,
     show_window: bool = True,
     stream: frame_buffer.FrameBuffer | None = None,
     area_id: str | None = None,
@@ -199,6 +207,8 @@ def run_preview(
         # A recorded clip stands in for the webcam when --video is given (demo backup).
         source = VideoFileSource(video, speed=video_speed) if video else CameraHandler(camera_index)
         with source as camera:
+            if stream is not None:
+                stream.attach_publisher(publisher)
             if dashboard is not None:
                 dashboard.start()
             fps, last_frame_at = 0.0, time.monotonic()
@@ -242,13 +252,15 @@ def run_preview(
                             "area_id": area_id,
                             "fps": round(fps, 1),
                             "model": "YOLO11n",
-                        })
+                        }, original_jpeg=encode_for_stream(frame))
                 if dashboard is None:
                     continue  # Headless: stop with Ctrl+C in the terminal.
                 # Jacob's dashboard draws the boxes, count and measured FPS in the window.
                 if not dashboard.show(shown, people, count, crowd_level):
                     break
     finally:
+        if stream is not None:
+            stream.attach_publisher(None)
         if publisher is not None:
             publisher.stop()
         # Close preview windows even if model loading or frame processing fails.
@@ -287,9 +299,14 @@ def main(argv=None):
         "--cloud-key", default=os.environ.get("QS_CAMERA_KEY"),
         help="Secret that lets this laptop post counts to --cloud (default: the QS_CAMERA_KEY variable).",
     )
-    parser.add_argument(
+    demo2_options = parser.add_mutually_exclusive_group()
+    demo2_options.add_argument(
         "--demo2",
-        help="Also run a recorded clip as a second camera (Demo 2), looping, next to the webcam.",
+        help="Use this looping clip for Demo 2. The Render demo defaults to demo_videos/library.mp4.",
+    )
+    demo2_options.add_argument(
+        "--no-demo2", action="store_true",
+        help="Run the Render demo without its bundled Demo 2 clip.",
     )
     parser.add_argument(
         "--demo2-area", default="test2",
@@ -305,7 +322,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--area",
-        help="Study area this camera covers, e.g. w2. Publishes the live count to the backend.",
+        help="Study area this camera covers, e.g. w2. With --cloud, defaults to test (Demo 1).",
     )
     parser.add_argument(
         "--api", default=API_URL,
@@ -349,6 +366,13 @@ def main(argv=None):
             parser.error("--cloud must be the https:// link of the hosted site")
         if not args.cloud_key:
             parser.error("--cloud needs --cloud-key (the same secret set as QS_CAMERA_KEY on Render)")
+        if args.area is None:
+            args.area = "test"
+        if (
+            args.serve and args.area == "test" and not args.video
+            and not args.demo2 and not args.no_demo2 and DEMO2_VIDEO.is_file()
+        ):
+            args.demo2 = str(DEMO2_VIDEO)
     if args.video and not Path(args.video).is_file():
         parser.error(f"can't find the video file '{args.video}'")
     if args.serve:
@@ -368,6 +392,7 @@ def main(argv=None):
         for area in areas:
             print(f"{area['id']:>4}  {area['building']} - {area['name']} (capacity {area['capacity']})")
         return 0
+    local_key = os.environ.get("QS_CAMERA_KEY") if args.serve else None
     publisher = None
     if args.area:
         try:
@@ -379,7 +404,9 @@ def main(argv=None):
         except RuntimeError as error:
             # Keep the camera usable offline; the overlay shows the backend status.
             print(f"Warning: {error}", file=sys.stderr)
-        publisher = make_publisher(args.area, args.api, args.cloud, args.cloud_key)
+        publisher = make_publisher(args.area, args.api, args.cloud, args.cloud_key, local_key=local_key)
+    elif args.serve:
+        publisher = make_publisher(None, args.api, local_key=local_key)
     tunnel = None
     if args.public:
         tunnel = QuickTunnel(port=8000)
@@ -392,7 +419,7 @@ def main(argv=None):
         print(f"Public student page: {url}  (QR code on the admin page; admin and video stay private)")
     if args.cloud:
         tunnel_state.public_url = args.cloud  # the fixed link is what judges should scan
-        print(f"Also sending counts to {args.cloud} (fixed link, shown as the QR code on the admin page)")
+        print(f"Sending counts to {args.cloud}. The preview shows Render's publishing status.")
     demo2 = None
     if args.demo2:
         try:
@@ -401,7 +428,7 @@ def main(argv=None):
                 args.demo2, args.demo2_area, args.api, args.demo2_speed,
                 stream=frame_buffer.for_feed("2") if args.serve else None,
                 moderate_threshold=args.moderate_threshold, high_threshold=args.high_threshold,
-                cloud_url=args.cloud, cloud_key=args.cloud_key,
+                cloud_url=args.cloud, cloud_key=args.cloud_key, local_key=local_key,
             )
         except RuntimeError as error:
             print(f"Warning: Demo 2 didn't start: {error}", file=sys.stderr)

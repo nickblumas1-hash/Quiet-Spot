@@ -1,5 +1,4 @@
-/* Quiet Spot admin page look. Linked in <head> by the server (so the first paint is
-   already themed) and by detect-live.js as a fallback. detect.html is unchanged. */
+/* Quiet Spot admin page look, linked in <head> before the first paint. */
 /* Admin is always dark: black and purple, with green only for "live" (logo ring, status dot).
    !important beats detect.html's own light/dark variables. */
 :root{--bg:#0B0910!important;--surface:#15111C!important;--ink:#F3EFF9!important;--muted:#A99FBA!important;
@@ -28,10 +27,8 @@ header .wrap{max-width:1120px}
 .views,.view{align-self:start}
 .layout{align-items:start}
 #qs-yolo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-body.qs-yolo .tabs,body.qs-yolo .pane-ctl,body.qs-yolo #viewBtn,body.qs-yolo #origView,
-body.qs-yolo .qs-browser-only{display:none!important}
-.qs-mode{display:none;color:var(--muted);font-size:14px}
-body.qs-yolo .qs-mode{display:block}
+body.qs-yolo .pane-ctl,body.qs-yolo .qs-browser-only{display:none!important}
+#qs-feed{min-width:205px;max-width:100%}
 .qs-card label{display:block;font-size:14px;color:var(--muted)}
 .qs-card select{display:block;margin-top:6px;width:100%;padding:8px 10px;border-radius:10px;font:inherit;border:1px solid #3A2F4A;background:#1C1625;color:var(--ink);opacity:1}
 .qs-card select:disabled{opacity:1;color:var(--ink);cursor:default}
@@ -42,11 +39,3 @@ body.qs-yolo .qs-mode{display:block}
 .qs-qr svg{display:block;width:min(200px,100%);height:auto;border-radius:8px}
 .qs-url{display:block;font-size:12px;word-break:break-all;margin-bottom:8px;color:inherit}
 @media (prefers-reduced-motion:reduce){header{view-transition-name:none}}
-/* The camera's area is set when app.py starts (--area), so the picker and mode note are hidden. */
-body.qs-yolo .qs-card,body.qs-yolo .qs-mode{display:none!important}
-/* Demo 1 / Demo 2 switch above the video */
-.qs-feeds{display:flex;gap:4px;background:#1E1729;border:1px solid #2F2540;border-radius:12px;padding:4px;margin:0 0 12px;width:max-content;max-width:100%}
-.qs-feeds button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:0;border-radius:8px;padding:7px 14px;background:none;color:#D6CCE6;font:700 14px Archivo,system-ui,sans-serif;cursor:pointer;min-width:110px}
-.qs-feeds button span{font-weight:500;font-size:12px;opacity:.75}
-.qs-feeds button[aria-pressed="true"]{background:#6A3FB0;color:#fff}
-.qs-feeds button:not([aria-pressed="true"]):hover{background:#2A2138}

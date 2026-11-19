@@ -47,7 +47,7 @@ https or localhost, so run the camera page on the laptop itself.)
 | GET | `/api/campus` | Buildings → areas, same shape as `CAMPUS` in index.html, plus `live`, `level`, `percent`, `history[24]`, `quietest_later` |
 | GET | `/api/areas` | Flat list (id, name, building, capacity) for pickers |
 | GET | `/api/areas/{id}` | One area + `typical_by_hour[24]` for today's weekday |
-| POST | `/api/areas/{id}/readings` | `{"count": 12, "avg_conf": 0.81}` |
+| POST | `/api/areas/{id}/readings` | Camera ID in the path (`test` for Demo 1), with `count`, `timestamp` (Unix seconds), and optional `avg_conf` in JSON. Render requires the `X-QS-Key` header. Older clients without a timestamp use the server's clock. |
 | GET | `/api/health` | `{"ok": true}` |
 
 Files: `backend/main.py` (API), `backend/campus.py` (buildings/areas — edit this to add
