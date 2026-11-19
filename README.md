@@ -2,7 +2,7 @@
 
 Xcelerate helps students find quieter campus spaces using person counts and
 occupancy levels. The repository includes a Quiet Spot web dashboard with a
-FastAPI/SQLite backend, a browser camera page, and a standalone YOLO11n webcam
+FastAPI/SQLite backend, a YOLO camera monitor, and a standalone YOLO11n webcam
 preview.
 
 ## Setup
@@ -30,14 +30,21 @@ python -m uvicorn backend.main:app --reload --port 8000
 - Camera/admin page: <http://localhost:8000/detect.html>
 - Interactive API documentation: <http://localhost:8000/docs>
 
-On the camera page, select the area the camera covers and start the camera.
-The browser sends person counts and average confidence to the backend. Areas
+To start YOLO detection and the backend together, run:
+
+```powershell
+python app.py --serve --area w2 --no-window
+```
+
+The camera page displays YOLO's live feed and lets you choose the area it covers.
+The Python app sends person counts and average confidence to the backend. Areas
 with a camera reading from the last 60 seconds show live data; other areas use
 synthetic demo readings. The backend creates `data/quietspot.db` on first startup.
 
-See [BACKEND.md](BACKEND.md) for API details and backend configuration. Use
-`requirements.txt` for installation; the `requirements-backend.txt` referenced
-there is not present in this repository.
+The admin page waits for YOLO when no feed is running. Detection runs in Python;
+the browser displays results without loading a detection model or accessing the webcam.
+
+See [BACKEND.md](BACKEND.md) for API details and backend configuration.
 
 ## Local webcam person detection
 
@@ -103,7 +110,7 @@ defaults with `CROWD_MODERATE_THRESHOLD` and `CROWD_HIGH_THRESHOLD` in
 `config/settings.py`. These local preview thresholds are independent of the
 backend's capacity-based occupancy levels.
 
-This local preview runs independently of the browser camera and backend. See
+This local preview runs independently of the web dashboard unless `--serve` is used. See
 [BACKEND.md](BACKEND.md) for the web application setup.
 
 ## Windows startup error: WinError 4551
@@ -180,7 +187,7 @@ python app.py --serve --area w2 --no-window
 
 Then open two browser tabs:
 
-- http://localhost:8000/detect.html — the admin page shows YOLO's live video with boxes, plus its count, confidence and FPS. The browser camera is switched off while YOLO runs and comes back when you stop it.
+- http://localhost:8000/detect.html — the admin page shows YOLO's live video with boxes, plus its count, confidence and FPS. When YOLO stops, the page waits for a feed to restart.
 - http://localhost:8000 — the *Weldon Library · Group study tables* card shows the camera's count with a **● Live camera** badge.
 
 Stop with Ctrl+C in the terminal. Leave out `--no-window` to also get the OpenCV window (which shows `Live -> w2` in green while counts reach the backend).

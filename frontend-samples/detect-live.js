@@ -1,18 +1,8 @@
-/* Quiet Spot – admin/camera view add-on.
- * Loaded after detect.html's inline script.
- *
- * Browser-camera mode (Jacob's original): pick the area this camera covers and
- * the people count is sent to the backend (POST /api/areas/{id}/readings).
- *
- * YOLO mode: when app.py runs with --serve, this page shows YOLO's boxed video
- * (GET /api/stream), feed controls and stats (GET /api/camera). app.py
- * publishes those counts itself.
- *
- * Only counts leave the browser; frames never do.
+/* Quiet Spot admin: displays YOLO feeds and statistics from app.py --serve.
+ * app.py detects people and publishes counts; this page only displays results.
  */
 (function () {
   const API = window.QS_API ?? (location.protocol.startsWith("http") ? "" : "http://localhost:8000");
-  const SEND_EVERY_MS = 3000;
   const YOLO_POLL_MS = 1000;
   const MEMORY_KEY = "qs-yolo-last";  // remembers YOLO mode across page switches (no flicker)
   const baseReport = window.report;
@@ -25,8 +15,6 @@
   };
 
   let yolo = false;
-  let areaId = store.get("qs-area") || "";
-  let lastSent = 0;
   let areasReady = false;
   let savingArea = false;
   let areaVersion = 0;
@@ -60,17 +48,13 @@
     }
   })();
 
-  // The browser-camera settings (room capacity, minimum confidence) don't apply to YOLO.
-  const capInput = $("#cap");
-  capInput?.closest(".card")?.classList.add("qs-browser-only");
-
   // ---------- area card (was a floating panel; now part of the right column) ----------
   const aside = $("aside");
   const areaCard = document.createElement("div");
   areaCard.className = "card qs-card";
   areaCard.innerHTML = `
     <label for="qs-area">This camera counts for</label>
-    <select id="qs-area"><option value="">Not sending counts</option></select>
+    <select id="qs-area" disabled><option value="">Not sending counts</option></select>
     <span class="qs-note" id="qs-status" role="status">Connecting to the server</span>`;
   aside ? aside.prepend(areaCard) : document.body.appendChild(areaCard);
   const sel = $("#qs-area");
@@ -82,7 +66,6 @@
 
   function setCapacity(cap) {
     try { capacity = cap; } catch (e) {}  // detect.html's top-level `let capacity`
-    if (capInput) capInput.value = cap;
   }
 
   function optionFor(id) { return id ? sel.querySelector(`option[value="${CSS.escape(id)}"]`) : null; }
@@ -93,57 +76,22 @@
       const areas = await (await fetch(API + "/api/areas")).json();
       for (const a of areas) {
         const o = document.createElement("option");
-        o.value = a.id; o.textContent = `${a.building}, ${a.name}`; o.dataset.cap = a.capacity;
+        o.value = a.id; o.textContent = `${a.building}, ${a.name}`;
         sel.appendChild(o);
       }
       areasReady = true;
       if (yolo) { pollYolo(); return; }
-      if (optionFor(areaId)) { sel.value = areaId; setCapacity(+optionFor(areaId).dataset.cap); }
-      setNote(areaId ? "Ready: start the camera" : "Pick the area this camera covers", true);
+      setNote("Waiting for the YOLO camera", false);
     } catch (e) {
-      setNote("Server offline: counts stay on this page", false);
+      setNote("Server unavailable: waiting to reconnect", false);
     }
   }
 
-  sel.onchange = () => {
-    if (yolo) { changeYoloArea(); return; }
-    areaId = sel.value; store.set("qs-area", areaId);
-    if (areaId) setCapacity(+optionFor(areaId).dataset.cap);
-    lastSent = 0;
-    setNote(areaId ? "Sending counts" : "Not sending counts", !!areaId);
-  };
-
-  async function send(people) {
-    const n = people.length;
-    const avg = n ? people.reduce((s, p) => s + p.score, 0) / n : null;
-    try {
-      const r = await fetch(`${API}/api/areas/${areaId}/readings`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({count: n, avg_conf: avg}),
-      });
-      if (!r.ok) throw new Error(r.status);
-      setNote(`Sent ${n} ${n === 1 ? "person" : "people"} at ${new Date().toLocaleTimeString()}`, true);
-    } catch (e) {
-      setNote("Couldn't send: is the server running?", false);
-    }
-  }
-
-  // Same name detect.html's processOnce() calls.
-  window.report = function (people) {
-    baseReport(people);
-    if (yolo) return;  // app.py is publishing; the browser camera is idle
-    const now = Date.now();
-    if (areaId && now - lastSent >= SEND_EVERY_MS) { lastSent = now; send(people); }
-  };
-
-  // While YOLO runs, detect.html's own status messages ("Model ready"…) would flicker over ours.
-  window.setStatus = function (cls, text) { if (!yolo) pageStatus?.(cls, text); };
+  sel.onchange = () => { if (yolo) changeYoloArea(); };
 
   // ---------- YOLO mode ----------
   const stage = $("#procStage");
-  const canvas = $("#out");
   const empty = $("#empty");
-  const camBtn = $("#camBtn");
   const fpsLabel = $("#fps");
   const levelEl = $("#level");
   const capLabel = $("#capLabel");
@@ -151,7 +99,7 @@
   const feedPicker = $("#qs-feed");
   const originalView = $("#origView");
   const originalStage = $("#origStage");
-  let yoloImg = null;
+  let yoloImg = document.getElementById("qs-yolo");
   let originalImg = null;
   let feed = store.get("qs-feed") === "2" ? "2" : "1";
 
@@ -225,7 +173,6 @@
     yolo = true;
     document.body.classList.add("qs-yolo");
     feedBar.hidden = false;
-    try { if (typeof stopAll === "function") stopAll(); } catch (e) {}  // free the browser camera
     originalStage.replaceChildren();
     yoloImg = yoloImg || document.getElementById("qs-yolo");  // the server may have sent it already
     if (!yoloImg) {
@@ -236,9 +183,7 @@
     }
     setStream(yoloImg, "processed");
     updateOriginal();
-    if (canvas) canvas.style.visibility = "hidden";
     if (empty) empty.style.display = "none";
-    if (camBtn) camBtn.disabled = true;
     applyYolo(s);
   }
 
@@ -250,15 +195,16 @@
     yoloImg?.remove();
     yoloImg = null;
     clearOriginal();
-    if (canvas) canvas.style.visibility = "";
     if (empty) empty.style.display = "";
-    if (camBtn) camBtn.disabled = false;
-    sel.disabled = false;
+    sel.disabled = true;
     areaError = "";
     if (fpsLabel) fpsLabel.textContent = "";
     store.set(MEMORY_KEY, null, true);
-    pageStatus?.("", "Camera stopped");
-    setNote(areaId ? "Ready: start the camera" : "Pick the area this camera covers", true);
+    baseReport([]);
+    if (levelEl) { levelEl.className = "level"; levelEl.textContent = "Waiting for YOLO"; }
+    if (capLabel) capLabel.textContent = "100% busy";
+    pageStatus?.("", "Waiting for YOLO");
+    setNote("Waiting for the YOLO camera", false);
   }
 
   function applyYolo(s) {
@@ -301,15 +247,19 @@
         if (available) { switchFeed(available); return; }
       }
       if (s.active && !yolo) enterYolo(s);
-      else if (!s.active && yolo) exitYolo();
+      else if (!s.active) exitYolo();
       else if (yolo) applyYolo(s);
     } catch (e) {
-      if (yolo && requested === feed && version === areaVersion) exitYolo();
+      if (requested === feed && version === areaVersion) {
+        exitYolo();
+        pageStatus?.("", "Server unavailable");
+        setNote("Server unavailable: waiting to reconnect", false);
+      }
     }
   }
 
   // Coming back from the student page while YOLO was live: show YOLO mode straight away
-  // instead of flashing "Loading detection model…" first. The first poll confirms it.
+  // instead of flashing the waiting state first. The first poll confirms it.
   const remembered = store.get(MEMORY_KEY);
   if (remembered && Date.now() - remembered.t < 15000) {
     enterYolo({area_id: remembered.area_id, count: 0});

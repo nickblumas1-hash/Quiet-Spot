@@ -2,6 +2,10 @@
 
 _Nick · Nov 15, 2026_
 
+> Historical handoff for the original browser detection prototype. The app now
+> uses Python YOLO11n for all detection, and the admin page displays its results.
+> See [README.md](README.md) and [BACKEND.md](BACKEND.md) for current setup and behavior.
+
 ## TL;DR
 
 The backend is built, pushed and tested end to end: the camera page now feeds live head counts to the student page through a FastAPI server.
