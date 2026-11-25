@@ -220,17 +220,61 @@ class PreviewTests(unittest.TestCase):
         )
         self.assert_cleaned_up()
 
+    def test_cli_yolo26_preserves_requested_detection_settings(self):
+        with patch("builtins.print"):
+            self.assertEqual(app.main([
+                "--model", "yolo26n.pt", "--device", "cpu",
+                "--confidence", "0.6", "--imgsz", "960",
+            ]), 0)
+        self.detector.assert_called_once_with(
+            confidence=0.6, model_path="yolo26n.pt", device="cpu", image_size=960, iou=0.45,
+        )
+        self.assert_cleaned_up()
+
+    def test_zoned_yolo26_video_uses_effective_confidence_at_initialization(self):
+        self.camera.read_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
+        zones = [{"box": [0, 0, 1, 1]}]
+        with patch("app.load_zones", return_value=zones), patch("app.VideoFileSource") as video:
+            video.return_value.__enter__.return_value = self.camera
+            app.run_preview(video="clip.mp4", model_path="yolo26n.pt")
+        self.detector.assert_called_once_with(
+            confidence=app.ZONE_CONFIDENCE, model_path="yolo26n.pt", device="auto", image_size=640, iou=0.45,
+        )
+        self.handler.assert_not_called()
+        video.return_value.__exit__.assert_called_once()
+
+    def test_zoned_video_preserves_explicit_confidence(self):
+        self.camera.read_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
+        zones = [{"box": [0, 0, 1, 1]}]
+        with patch("app.load_zones", return_value=zones), patch("app.VideoFileSource") as video:
+            video.return_value.__enter__.return_value = self.camera
+            app.run_preview(video="clip.mp4", model_path="yolo26n.pt", confidence=0.6)
+        self.detector.assert_called_once_with(
+            confidence=0.6, model_path="yolo26n.pt", device="auto", image_size=640, iou=0.45,
+        )
+
     def test_demo2_wrappers_preserve_detection_options(self):
-        options = dict(model_path="custom.pt", device="cpu", image_size=960, iou=0.6)
-        for zones in (None, [{"box": [0, 0, 1, 1]}]):
-            with self.subTest(zones=zones), patch("app.load_zones", return_value=zones):
-                self.detector.reset_mock()
-                wrapped, actual_zones = app.make_detector(0.25, "clip.mp4", **options)
-                self.detector.assert_called_once_with(
-                    confidence=app.ZONE_CONFIDENCE if zones else 0.25, **options,
-                )
-                self.assertIs(wrapped.detector, self.detector.return_value)
-                self.assertEqual(actual_zones, zones)
+        for model_path in ("yolo11n.pt", "yolo11s.pt", "yolo26n.pt", "yolo26s.pt", "custom.pt"):
+            options = dict(model_path=model_path, device="cpu", image_size=960, iou=0.6)
+            for zones in (None, [{"box": [0, 0, 1, 1]}]):
+                with self.subTest(model_path=model_path, zones=zones), patch("app.load_zones", return_value=zones):
+                    self.detector.reset_mock()
+                    wrapped, actual_zones = app.make_detector(0.25, "clip.mp4", **options)
+                    self.detector.assert_called_once_with(
+                        confidence=app.ZONE_CONFIDENCE if zones else 0.25, **options,
+                    )
+                    self.assertIs(wrapped.detector, self.detector.return_value)
+                    self.assertEqual(actual_zones, zones)
+
+    def test_blank_model_fails_before_starting_backend_or_camera(self):
+        with patch("app.start_backend_in_background") as backend:
+            for value in ("", "  "):
+                with self.subTest(value=value), patch("sys.stderr"), self.assertRaises(SystemExit) as result:
+                    app.main(["--serve", "--model", value])
+                self.assertEqual(result.exception.code, 2)
+        backend.assert_not_called()
+        self.detector.assert_not_called()
+        self.handler.assert_not_called()
 
     def test_invalid_device_detection_and_capture_options_fail_before_loading(self):
         for options in (

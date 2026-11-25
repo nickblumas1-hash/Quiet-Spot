@@ -1,7 +1,10 @@
-"""Pretrained YOLO11n person detection for OpenCV BGR frames."""
+"""Configurable YOLO11 / YOLO26 person detection for OpenCV BGR frames."""
 
 from dataclasses import dataclass
+from importlib.metadata import version
 import logging
+from os import PathLike, fspath
+from pathlib import Path
 
 from config.settings import (
     CONFIDENCE_THRESHOLD, DEVICE, IMAGE_SIZE, IOU_THRESHOLD, MODEL_PATH, PERSON_CLASS_ID,
@@ -9,6 +12,16 @@ from config.settings import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def normalize_model_path(model_path: str | PathLike) -> str:
+    """Reject empty weights paths before importing inference libraries."""
+    if not isinstance(model_path, (str, PathLike)):
+        raise ValueError("Model must be a non-empty weights name or path.")
+    value = fspath(model_path)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Model must be a non-empty weights name or path.")
+    return value
 
 
 def normalize_device(device):
@@ -61,8 +74,19 @@ class PersonDetection:
     confidence: float
 
 
-def load_model(model_path):
+def load_model(model_path: str):
     # Keep camera utilities and CLI help usable without loading PyTorch.
+    if Path(model_path).name.lower().startswith("yolo26"):
+        # Keep version parsing lazy too; CLI help does not need inference dependencies.
+        from packaging.version import Version
+
+        installed = version("ultralytics")
+        if Version(installed) < Version("8.4.0"):
+            raise RuntimeError(
+                f"YOLO26 requires ultralytics>=8.4.0 (installed: {installed}). "
+                "Run python -m pip install -r requirements.txt, or select "
+                "--model yolo11n.pt to retain the baseline."
+            )
     from ultralytics import YOLO
 
     return YOLO(model_path)
@@ -79,6 +103,7 @@ class PersonDetector:
             raise ValueError("IoU must be between 0 and 1.")
         if not isinstance(image_size, int) or isinstance(image_size, bool) or image_size <= 0:
             raise ValueError("Image size must be a positive integer.")
+        model_path = normalize_model_path(model_path)
         requested_device = normalize_device(device)
         self.confidence = confidence
         self.iou = iou
@@ -100,10 +125,16 @@ class PersonDetector:
                 ) from error
             raise RuntimeError(
                 f"Cannot load YOLO model '{model_path}'. Install requirements.txt "
+                "(YOLO26 needs ultralytics>=8.4.0) "
                 "and allow the first-run weights download, or place the weights "
                 f"at that path. Details: {error}"
             ) from error
-        logger.info("YOLO inference device: %s", self.device)
+        logger.info(
+            "YOLO configuration: model=%s requested_device=%s device=%s "
+            "confidence=%s imgsz=%s iou=%s",
+            self.model_path, requested_device, self.device,
+            self.confidence, self.image_size, self.iou,
+        )
 
     def _predict(self, frame):
         return self._model.predict(

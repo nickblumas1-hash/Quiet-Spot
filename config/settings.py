@@ -2,14 +2,17 @@
 
 import sys
 
-MODEL_PATH = "yolo11n.pt"  # Local weights, downloaded by Ultralytics if missing.
+# Keep YOLO11n as the baseline until campus benchmarks justify a new default.
+# --model also supports yolo11s.pt, yolo26n.pt, yolo26s.pt and custom weights.
+MODEL_PATH = "yolo11n.pt"  # Official weights download on first use if missing.
 DEVICE = "auto"  # First CUDA GPU when available; otherwise CPU. Also accepts cpu/cuda:N.
 IMAGE_SIZE = 640  # YOLO inference size; larger values can find smaller people but cost more.
 CONFIDENCE_THRESHOLD = 0.5  # Minimum model confidence required to count a person.
 PERSON_CLASS_ID = 0  # Person in the pretrained COCO class list.
-# Duplicate boxes: YOLO merges boxes overlapping more than IOU_THRESHOLD (its default
+# Duplicate boxes: NMS-based models merge boxes above IOU_THRESHOLD (their default
 # 0.7 left "half person + whole person" pairs); a box at least NESTED_OVERLAP inside a
 # more confident box is also treated as the same person (detection/dedupe.py).
+# YOLO26 end-to-end inference may bypass NMS; application deduplication still applies.
 IOU_THRESHOLD = 0.45
 NESTED_OVERLAP = 0.8
 

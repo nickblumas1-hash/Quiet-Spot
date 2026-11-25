@@ -168,7 +168,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
 <main class="wrap"><div class="layout">
   <section class="mapcard" aria-labelledby="mapTitle">
     <h1 id="mapTitle">Campus right now</h1>
-    <p class="sub">Tap a building for its floors and today's busyness.</p>
+    <p class="sub">Camera readings and simulated occupancy. Tap a building for details.</p>
     <div class="map" id="map">
       <svg viewBox="0 0 360 330" aria-hidden="true">
         <defs>
@@ -232,7 +232,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     <div class="sbody" id="sbody">
       <div id="listView">
         <ul class="blist" id="blist"></ul>
-        <p class="note">Busyness compares each study area with the busiest we've seen it, so 100% means as busy as it gets. A building's number is the average of its study areas. Areas with a camera are counted live; the others show typical levels for this time. Only head counts are sent; video never leaves the room.</p>
+        <p class="note">This is a demonstration dashboard. Areas without a reporting camera show simulated occupancy, not measured activity. Camera readings may come from a live camera or a prerecorded clip and are not verified as live activity. Busyness compares counts with a historical peak that may include simulated data, and building scores average their study areas. Only anonymous counts are sent to the public cloud; video stays on the camera computer.</p>
       </div>
       <div id="detailView" hidden>
         <div class="big" id="dBig"></div>
@@ -240,7 +240,8 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
           <h3>Today</h3>
           <div class="chart" id="dChart" role="img"></div>
           <div class="axis" id="dAxis" aria-hidden="true"></div>
-          <div class="keyrow" aria-hidden="true"><span><i></i>So far today</span><span><i class="f"></i>Usually</span></div>
+          <div class="keyrow" aria-hidden="true"><span><i></i>Demo history</span><span><i class="f"></i>Simulated typical</span></div>
+          <p class="hint">History may mix camera and simulated counts. Later hours are simulated typical levels, not predictions.</p>
           <p class="hint" id="dHint"></p>
         </div>
         <h3 id="dFloorsTitle">Floors</h3>
@@ -281,8 +282,26 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const pct = n => `${n}% busy`;
   const where = a => a.floor ? `${a.name}, floor ${a.floor}` : a.name;
-  const badge = a => a.live ? '<span class="cam"><span class="dot"></span>Live camera</span>' : "";
+  const badge = a => a.live ? '<span class="cam"><span class="dot"></span>Camera reading</span>' : "";
   const peopleCount = n => `${n} ${n === 1 ? "person" : "people"}`;
+
+  // ---------- data provenance ----------
+  function sourceLabel(b) {
+    if (b.demo) return b.areas.some(a => a.live) ? "Demo feed (live or prerecorded)" : "Demo feed offline";
+    if (!b.areas.length) return "No data";
+    const reporting = b.areas.filter(a => a.live).length;
+    if (!reporting) return "Simulated";
+    return reporting === b.areas.length ? "Camera readings" : "Mixed camera + simulated";
+  }
+  function areaSourceLabel(a) {
+    if (a.kind === "test") return a.live ? "Demo feed (live or prerecorded)" : "Demo feed offline";
+    return a.live ? "Camera reading (live or prerecorded)" : "Simulated occupancy";
+  }
+  function historySourceLabel(hour) {
+    if (hour.when === "future") return "Simulated typical";
+    return "Demo history; may include simulated counts";
+  }
+  // ---------- end data provenance ----------
 
   let data = null, layoutKey = "", selected = null, forecastTimer = null;
 
@@ -303,7 +322,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   function areaWord(b) {
     if (b.demo) {
       const camera = b.areas[0];
-      return camera.live ? `Camera online · ${peopleCount(camera.count)}` : "Camera offline";
+      return camera.live ? `Demo feed reporting · ${peopleCount(camera.count)} (live or prerecorded)` : "Demo feed offline";
     }
     if (b.areas.length === 1) return b.areas[0].name;
     return `${b.areas.length} ${b.areas.every(a => /^Floor|^Basement|^Mezz/.test(a.name)) ? "floors" : "areas"}`;
@@ -357,7 +376,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   function buildList(groups) {
     const firstBuilding = groups.findIndex(b => !b.demo);
     $("blist").innerHTML = groups.map((b, i) => `
-      ${i === 0 && b.demo ? '<li class="lhead">Live cameras</li>' : ""}
+      ${i === 0 && b.demo ? '<li class="lhead">Demonstration feeds</li>' : ""}
       ${i === firstBuilding ? '<li class="lhead">Buildings</li>' : ""}
       <li><button class="brow" type="button" data-id="${esc(b.id)}">
         <div><div class="bn">${esc(b.name)}<span class="badge"></span></div><div class="bs">${esc(areaWord(b))}</div></div>
@@ -386,27 +405,28 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
   function updateList(groups) {
     if (!selected) {
       const online = groups.filter(b => b.demo && b.areas[0].live).length;
-      $("sheetSub").textContent = `${online} ${online === 1 ? "camera" : "cameras"} online · ${groups.filter(b => !b.demo).length} buildings`;
+      $("sheetSub").textContent = `${online} demo ${online === 1 ? "feed" : "feeds"} reporting · ${groups.filter(b => !b.demo).length} buildings`;
     }
     for (const b of groups) {
       const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
       const row = document.querySelector(`.brow[data-id="${CSS.escape(b.id)}"]`);
       if (row) {
         row.className = `brow ${lv.key}`;
-        row.querySelector(".badge").innerHTML = !b.demo && b.areas.some(a => a.live) ? badge({live: true}) : "";
-        if (b.demo) row.querySelector(".bs").textContent = areaWord(b);
+        row.querySelector(".badge").innerHTML = "";
+        row.querySelector(".bs").textContent = b.demo ? areaWord(b) : `${areaWord(b)} · ${sourceLabel(b)}`;
         row.querySelector(".score b").textContent = lv.label;
         row.querySelector(".score small").textContent = avg == null ? "" : pct(avg);
         row.querySelector(".fill span").style.width = `${avg ?? 0}%`;
         row.setAttribute("aria-label", b.demo ? `${b.name}: ${areaWord(b)}. Show details.`
-          : `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. Show floors and today's busyness.`);
+          : `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. ${sourceLabel(b)}. Show floors and today's busyness.`);
       }
       const pin = document.querySelector(`.pin[data-id="${CSS.escape(b.id)}"]`);
       if (pin) {
         pin.className = `pin ${lv.key}${pin.classList.contains("stack") ? " stack" : ""}`;
         pin.querySelector(".pct").textContent = avg == null ? "" : `${avg}%`;
         pin.setAttribute("aria-pressed", String(selected === b.id));
-        pin.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}`);
+        pin.setAttribute("aria-label", `${b.name}: ${lv.label}${avg != null ? `, ${pct(avg)}` : ""}. ${sourceLabel(b)}.`);
+        pin.title = `${b.name}: ${sourceLabel(b)}${avg == null ? "" : `, ${pct(avg)}`}`;
       }
     }
   }
@@ -447,20 +467,20 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
     if (!b) return closeDetail();
     const avg = average(b), lv = b.demo ? b.areas[0].level : levelOf(avg);
     $("sheetTitle").textContent = b.name;
-    $("sheetSub").textContent = b.demo ? (b.areas[0].live ? "Camera online" : "Camera offline. Start the camera on the laptop.")
-      : b.areas.length > 1 ? `Average of ${b.areas.length} ${areaWord(b).split(" ")[1]}` : areaWord(b);
+    $("sheetSub").textContent = b.demo ? areaWord(b)
+      : `${sourceLabel(b)} · ${b.areas.length > 1 ? `Average of ${b.areas.length} ${areaWord(b).split(" ")[1]}` : areaWord(b)}`;
     const big = $("dBig");
     big.className = `big ${lv.key}`;
     big.innerHTML = avg == null ? `<span>${esc(lv.label)}</span>`
       : `<b>${avg}%</b><span>${esc(lv.label)}</span><small>${b.demo
-          ? `${peopleCount(b.areas[0].count)} in view right now`
-          : b.areas.some(a => a.live) ? "Counted live by camera" : "Typical for right now"}</small>`;
+          ? `${peopleCount(b.areas[0].count)} · ${sourceLabel(b)}`
+          : sourceLabel(b)}</small>`;
     $("dToday").hidden = !!b.demo;
     $("dFloorsTitle").hidden = $("dFloors").hidden = !!b.demo;
     $("dFloorsTitle").textContent = /floors/.test(areaWord(b)) ? "Floors" : "Study areas";
     $("dFloors").innerHTML = b.areas.map(a => `
       <li class="frow ${a.level.key}">
-        <div><div class="fn">${esc(where(a))}${badge(a)}</div><div class="fu">${esc(a.vs_usual || (a.kind === "test" && !a.live ? "Waiting for the camera" : ""))}</div></div>
+        <div><div class="fn">${esc(where(a))}${badge(a)}</div><div class="fu">${esc(areaSourceLabel(a))}${a.vs_usual ? ` · ${esc(a.vs_usual)} (comparison may include simulated history)` : ""}</div></div>
         <div class="score"><b>${esc(a.level.label)}</b><small>${a.busyness == null ? "" : pct(a.busyness)}</small></div>
         <div class="fill" aria-hidden="true"><span style="width:${a.busyness ?? 0}%"></span></div>
       </li>`).join("");
@@ -484,13 +504,13 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
         const lv = levelOf(h.busyness);
         const cls = h.busyness == null ? "none" : h.when === "future" ? "future" : h.when === "now" ? `now ${lv.key}` : "past";
         const height = h.busyness == null ? "" : `height:${Math.max(3, h.busyness)}%`;
-        return `<i class="${cls}" style="${height}" title="${esc(h.label)}: ${h.busyness == null ? "no data" : pct(h.busyness)}"></i>`;
+        return `<i class="${cls}" style="${height}" title="${esc(h.label)}: ${h.busyness == null ? "no data" : pct(h.busyness)} · ${historySourceLabel(h)}"></i>`;
       }).join("");
       $("dAxis").innerHTML = f.hours.map(h => `<span>${[9, 12, 15, 18, 21].includes(h.hour) ? h.label.replace(" AM", "a").replace(" PM", "p") : ""}</span>`).join("");
       const now = f.hours.find(h => h.when === "now");
-      chart.setAttribute("aria-label", `Busyness today by hour. ${now && now.busyness != null ? `Now ${pct(now.busyness)}. ` : ""}${f.hint || ""}`);
-      $("dHint").textContent = f.hint
-        || (known.every(h => h.when === "now") ? "This camera is new, so there's no usual pattern yet." : "");
+      chart.setAttribute("aria-label", `Demonstration busyness by hour; history may mix camera and simulated counts, later hours are simulated typical levels, not predictions. ${now && now.busyness != null ? `Now ${pct(now.busyness)}. ` : ""}${f.hint ? `Simulated comparison: ${f.hint}` : ""}`);
+      $("dHint").textContent = f.hint ? `Simulated comparison: ${f.hint}`
+        : (known.every(h => h.when === "now") ? "This camera is new, so there's no usual pattern yet." : "");
     } catch (e) { /* the live refresh shows connection problems */ }
   }
 
@@ -506,7 +526,7 @@ h3{font-stretch:108%;font-weight:750;font-size:15px;margin:18px 0 4px}
       requestAnimationFrame(() => { updateList(groups); if (selected) updateDetail(); });
       const t = new Date(data.updated);
       $("live").classList.remove("down");
-      $("liveText").innerHTML = `Live<span class="when">, ${t.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;
+      $("liveText").innerHTML = `Connected<span class="when">, updated ${t.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;
     } catch (e) {
       $("live").classList.add("down");
       $("liveText").textContent = "Can't reach the server, retrying";

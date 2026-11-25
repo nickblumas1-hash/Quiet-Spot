@@ -1,12 +1,13 @@
 """Check filtering and drawing without downloading model weights."""
 
 from types import SimpleNamespace
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
 
-from detection.detector import PersonDetection, PersonDetector, normalize_device, select_device
+from detection.detector import PersonDetection, PersonDetector, load_model, normalize_device, select_device
 from utils.visualization import draw_crowd_status, draw_detections
 
 
@@ -34,6 +35,34 @@ class DetectorTests(unittest.TestCase):
         detector.detect(self.frame)
         self.loader.assert_called_once_with("yolo11n.pt")
         self.assertEqual(self.model.predict.call_count, 2)
+
+    def test_model_families_share_filtering_and_inference_settings(self):
+        self.model.predict.return_value = [result_with_boxes([
+            [10, 20, 50, 90, 0.7, 0], [10, 20, 50, 90, 0.9, 2],
+        ])]
+        for model_path in ("yolo11n.pt", "yolo11s.pt", "yolo26n.pt", "yolo26s.pt"):
+            with self.subTest(model_path=model_path):
+                self.loader.reset_mock()
+                detector = PersonDetector(
+                    model_path=model_path, confidence=0.6, device="cpu", image_size=960, iou=0.55,
+                )
+                self.assertEqual(detector.detect(self.frame), [PersonDetection((10, 20, 50, 90), 0.7)])
+                self.loader.assert_called_once_with(model_path)
+                self.model.predict.assert_called_with(
+                    source=self.frame, classes=[0], conf=0.6, iou=0.55,
+                    imgsz=960, device="cpu", verbose=False,
+                )
+
+    def test_logs_selected_configuration_and_accepts_path_objects(self):
+        with self.assertLogs("detection.detector", level="INFO") as output:
+            PersonDetector(
+                model_path=Path("weights") / "yolo26n.pt", confidence=0.6,
+                device="cpu", image_size=960, iou=0.55,
+            )
+        message = " ".join(output.output)
+        for value in ("yolo26n.pt", "requested_device=cpu", "device=cpu", "confidence=0.6", "imgsz=960", "iou=0.55"):
+            self.assertIn(value, message)
+        self.loader.assert_called_once_with(str(Path("weights") / "yolo26n.pt"))
 
     def test_filters_people_by_class_and_confidence(self):
         self.model.predict.return_value = [result_with_boxes([
@@ -157,12 +186,62 @@ class DetectorTests(unittest.TestCase):
             detector.detect(self.frame)
         cpu.predict.assert_called_once()
 
+    def test_yolo26_cpu_fallback_keeps_requested_weights_and_configuration(self):
+        self.device_selector.return_value = "cuda:0"
+        cpu = Mock()
+        self.model.predict.side_effect = RuntimeError("CUDA out of memory")
+        cpu.predict.return_value = []
+        self.loader.side_effect = [self.model, cpu]
+        detector = PersonDetector(
+            model_path="yolo26s.pt", confidence=0.6, device="cuda", image_size=960, iou=0.55,
+        )
+        with self.assertLogs("detection.detector", level="WARNING"):
+            self.assertEqual(detector.detect(self.frame), [])
+        self.assertEqual([call.args for call in self.loader.call_args_list], [("yolo26s.pt",), ("yolo26s.pt",)])
+        cpu.predict.assert_called_once_with(
+            source=self.frame, classes=[0], conf=0.6, iou=0.55,
+            imgsz=960, device="cpu", verbose=False,
+        )
+
     def test_invalid_settings_do_not_load_weights(self):
         for options in ({"device": "mystery"}, {"image_size": 0}, {"image_size": 1.5},
-                        {"iou": -0.1}, {"iou": float("nan")}):
+                        {"iou": -0.1}, {"iou": float("nan")}, {"model_path": ""},
+                        {"model_path": "  "}, {"model_path": None}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 PersonDetector(**options)
         self.loader.assert_not_called()
+
+
+class ModelLoadingTests(unittest.TestCase):
+    """Check package compatibility without loading torch or downloading weights."""
+
+    def test_yolo26_rejects_old_package_before_constructing_model(self):
+        constructor = Mock()
+        with patch("detection.detector.version", return_value="8.3.99"), \
+                patch.dict("sys.modules", {"ultralytics": SimpleNamespace(YOLO=constructor)}):
+            with self.assertRaisesRegex(RuntimeError, r"ultralytics>=8.4.0.*8.3.99"):
+                load_model("yolo26n.pt")
+        constructor.assert_not_called()
+
+    def test_supported_yolo26_releases_load_requested_path(self):
+        for installed in ("8.4.0", "8.4.218", "8.5.0"):
+            for model_path in ("yolo26n.pt", "weights/yolo26s.pt"):
+                with self.subTest(installed=installed, model_path=model_path):
+                    constructor = Mock()
+                    with patch("detection.detector.version", return_value=installed), \
+                            patch.dict("sys.modules", {"ultralytics": SimpleNamespace(YOLO=constructor)}):
+                        self.assertIs(load_model(model_path), constructor.return_value)
+                    constructor.assert_called_once_with(model_path)
+
+    def test_baseline_and_custom_weights_keep_existing_loading_contract(self):
+        for model_path in ("yolo11n.pt", "yolo11s.pt", "weights/custom.pt"):
+            with self.subTest(model_path=model_path):
+                constructor = Mock()
+                with patch("detection.detector.version") as installed, \
+                        patch.dict("sys.modules", {"ultralytics": SimpleNamespace(YOLO=constructor)}):
+                    self.assertIs(load_model(model_path), constructor.return_value)
+                installed.assert_not_called()
+                constructor.assert_called_once_with(model_path)
 
 
 class DeviceSelectionTests(unittest.TestCase):

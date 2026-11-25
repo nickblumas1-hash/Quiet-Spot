@@ -1,9 +1,9 @@
 # Quiet Spot (Xcelerate)
 
-**See how busy every study space on campus is, right now, before you walk over.**
+**Explore campus study spaces with camera readings and clearly labeled simulated occupancy.**
 
 Quiet Spot uses computer vision to count people in study areas and shows the result on a
-live campus map of Western. Each building shows a **% busy** score (green Quiet, orange
+campus map of Western. Each building shows a **% busy** score (green Quiet, orange
 Moderate, red Busy). Tap a building to see its floors and today's busyness hour by hour.
 
 ```
@@ -12,12 +12,28 @@ webcam / clip -> YOLO11n -> head count  --->  backend (FastAPI)  --->  user view
                 (counting zones, smoothing)    stores counts only       % busy, floors, today's hours
 ```
 
-- **Private by design.** Video never leaves the camera laptop. Only a number (people
-  counted) is sent, and nobody is identified or stored.
-- **Live demo cameras.** *Demo 1* is the laptop webcam. *Demo 2* is a looping library clip
-  (`demo_videos/library.mp4`) counted the same way.
-- **Other buildings** show typical levels for the time of day (synthetic history) until
-  they get a camera.
+- **Private by design.** The public cloud receives counts, detection timestamps and
+  optional confidence, with no footage or personal identities. Original and annotated
+  video are available through the local administrative stream.
+- **Demonstration feeds.** *Demo 1* normally uses the laptop webcam. *Demo 2* is a looping
+  prerecorded library clip (`demo_videos/library.mp4`), not live campus activity.
+- **Other buildings** show explicitly simulated levels until a camera reports. Mixed
+  camera/simulated averages are labeled. A reporting feed may use live or prerecorded
+  input: the current API cannot distinguish them. Hourly typical values are simulated,
+  not validated forecasts; configured capacities are not audited seating inventories.
+
+## V2 implementation scope
+
+The initial integration adds configurable YOLO26 support and repository documentation;
+`yolo11n.pt` remains the default. The required future map is **Option A: a stylized,
+interactive purple 3D campus**, preserving the existing left map/right building panel.
+The current layout remains in place. Tracking, PostgreSQL, 3D implementation and machine
+learning wait for review of this initial increment.
+
+- [Development roadmap and audit](DEVELOPMENT_ROADMAP.md)
+- [Functional requirements](FUNCTIONAL_REQUIREMENTS.md) and [non-functional requirements](NON_FUNCTIONAL_REQUIREMENTS.md)
+- [Existing architecture and proposed Phase 3 components/layout/navigation](ARCHITECTURE.md)
+- [Initial implementation and validation report](INITIAL_IMPLEMENTATION_REPORT.md)
 
 ## Setup
 
@@ -31,6 +47,30 @@ python -m venv .venv
 If the virtual environment isn't activated, use `.\.venv\Scripts\python.exe` wherever this
 README says `python`. The first run downloads `yolo11n.pt` (needs internet); it's kept out
 of Git.
+
+The local requirements now require Ultralytics **8.4.0 or newer**, the release that
+introduced YOLO26 ([official release](https://github.com/ultralytics/ultralytics/releases/tag/v8.4.0)).
+Run `python -m pip install -r requirements.txt` in an existing environment to resolve
+that minimum. Keep PyTorch and Torchvision wheels compatible with each other and your
+CPU/CUDA installation; do not replace a working CUDA build with a CPU wheel accidentally.
+See the official [PyTorch selector](https://pytorch.org/get-started/locally/).
+
+Choose weights without changing the camera or publishing workflow:
+
+```powershell
+python app.py --model yolo26n.pt --device auto
+python app.py --model yolo26n.pt --device cpu
+python app.py --model yolo26s.pt --device cuda --confidence 0.6 --imgsz 640
+python app.py --model yolo11n.pt --device cpu
+```
+
+`yolo11s.pt` and custom local weight paths also work through `--model`. Official names
+download on first use if missing; for offline use, supply trusted weights at a local
+path. Initialization errors explain missing weights, outdated Ultralytics and blocked
+Windows runtimes. Startup logs show model, requested/resolved device, confidence,
+image size and IoU. YOLO26 end-to-end inference may bypass NMS, so `--iou` may not alter
+its head's behavior; the application's duplicate suppression is still applied. See
+the [official YOLO26 documentation](https://docs.ultralytics.com/models/yolo26/).
 
 For NVIDIA acceleration (including an RTX 3070 Ti), install a CUDA-enabled PyTorch
 build into the **same virtual environment**, using the command from the official
@@ -84,8 +124,9 @@ On macOS or Linux, use `--camera-backend auto` instead of `dshow`.
 
 `--cloud` defaults to Demo 1 (`--area test`) and also starts the Demo 2 clip
 (`--no-demo2` to skip it). The admin page's QR code becomes the Render link. Demo 1 and
-Demo 2 show **Live camera** on Render while the laptop is running; about a minute after it
-stops they show **Camera offline**, and the rest of the map keeps working.
+Demo 2 show **Demo feed reporting** while the laptop is running; about a minute after it
+stops they show **Demo feed offline**, and the rest of the map keeps working. Reporting
+describes recent processing, including the prerecorded Demo 2 clip.
 
 Render's free plan sleeps after ~15 minutes without visitors; the first visit then takes
 30-60 s. The laptop's counts keep it awake, so start the command a few minutes before you present.
@@ -111,6 +152,9 @@ Windows defaults to `dshow`; other platforms default to `auto`. Use
 `--camera-backend auto` to let OpenCV choose the backend. Camera resolution
 and FPS are requests; a camera may use its nearest supported mode. Detection options
 also apply to recorded clips and Demo 2; Demo 2 keeps its tuned confidence thresholds.
+For a primary `--video` with a zone sidecar, the default confidence of 0.5 is replaced
+by the existing zone threshold of 0.3. An explicit 0.5 is currently treated the same as
+the default; other explicit values are retained. This existing tuning is not model validation.
 Higher `--imgsz` values can help with small people but need more processing time and
 memory. See [Ultralytics prediction settings](https://docs.ultralytics.com/modes/predict/).
 
@@ -129,7 +173,7 @@ memory. See [Ultralytics prediction settings](https://docs.ultralytics.com/modes
 | `--camera-backend NAME` | `dshow` (Windows default), `auto` (default elsewhere), `msmf` (Windows), or `v4l2` (Linux). |
 | `--width W` / `--height H` / `--fps N` | Requested capture settings (default 1280 x 720 at 30 FPS). |
 | `--device DEVICE` | `auto` (default), `cpu`, `cuda`, or a GPU index (`0` / `cuda:0`). Unavailable or failing CUDA falls back to CPU. |
-| `--model PATH` | YOLO weights (default `yolo11n.pt`). |
+| `--model PATH` | `yolo11n.pt` (default), `yolo11s.pt`, `yolo26n.pt`, `yolo26s.pt`, or custom weights. |
 | `--imgsz N` | Inference image size (default 640). |
 | `--iou N` | NMS overlap threshold, 0-1 (default 0.45). |
 | `--confidence C` | Minimum detection confidence, 0-1 (default 0.5). |
@@ -139,12 +183,13 @@ Run `python app.py --help` for the full list. Defaults are in `config/settings.p
 
 ## How counting works
 
-- **YOLO11n** finds people in each frame (`detection/detector.py`); overlapping and
+- **Configurable YOLO** finds people in each frame (`detection/detector.py`); YOLO11n
+  remains the baseline. Overlapping and
   nested duplicate boxes are removed (`detection/dedupe.py`).
 - **Counting zones.** A clip can have a `<name>.zones.json` next to it that marks the study
   areas. Only those are counted, so glass, reflections and other floors are ignored, and
   each zone is cut from the full-resolution frame so far-away people look bigger to YOLO
-  (`detection/zones.py`). On the library clip this counts 7 of 7 people (average error ~0.2).
+  (`detection/zones.py`). No reproducible annotated accuracy evaluation is included yet.
   Clips without zones are scanned in overlapping tiles instead (`detection/tiled.py`).
 - **Steady numbers.** The published count is a rolling median of the last 31 frames, sent
   every 3 s (`config/settings.py`).
@@ -168,8 +213,14 @@ Run `python app.py --help` for the full list. Defaults are in `config/settings.p
 No webcam or model download needed:
 
 ```powershell
+python -m pip install httpx
 python -m unittest discover -s tests -v
 ```
+
+Tests use `unittest`; pytest is unnecessary. `httpx` enables FastAPI integration tests.
+The optional student-label tests execute production JavaScript with Node.js and report
+a skip if Node is unavailable; Node is not needed to run the app. Actual CPU smoke
+checks and untested hardware/version limits are recorded in the validation report.
 
 ## Troubleshooting
 

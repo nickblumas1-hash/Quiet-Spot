@@ -1,4 +1,6 @@
-"""Run local YOLO11n webcam person detection with ``python app.py``.
+"""Run local YOLO person detection with ``python app.py`` (YOLO11n baseline).
+
+Select YOLO11s, YOLO26n, YOLO26s or custom weights with ``--model``.
 
 Add ``--area w2`` to publish the live count to the Quiet Spot backend, and
 ``--serve`` to start that backend in the same process (one-command demo).
@@ -38,7 +40,7 @@ from config.settings import (
 from detection.classifier import CrowdClassifier
 from detection.counter import PeopleCounter
 from detection.dedupe import suppress_nested
-from detection.detector import PersonDetector, normalize_device
+from detection.detector import PersonDetector, normalize_device, normalize_model_path
 from detection.tiled import TiledDetector
 from detection.zones import ZoneDetector, load_zones, zone_pixels
 from detection.smoother import CountSmoother
@@ -79,7 +81,7 @@ def draw_publish_status(frame, text: str, ok: bool):
 DEMO2_CONFIDENCE = 0.25  # Far-away people in a wide clip score lower; tiles + dedupe keep it honest.
 DEMO2_TILES = (2, 2)
 DEMO2_VIDEO = Path(__file__).resolve().parent / "demo_videos" / "library.mp4"
-ZONE_CONFIDENCE = 0.3    # Inside counting zones: tuned on demo_videos/library.mp4 (7 people, ~0.3 average error).
+ZONE_CONFIDENCE = 0.3    # Existing demo zone tuning; annotated accuracy evaluation is still required.
 
 
 def draw_zones(frame, zones):
@@ -214,15 +216,15 @@ def run_preview(
         # Reuse these objects across frames so model weights load only once.
         classifier = CrowdClassifier(moderate_threshold, high_threshold)
         counter = PeopleCounter()
+        # Resolve the tuned zone threshold before constructing/logging the detector.
+        zones = load_zones(video) if video else None
+        effective_confidence = ZONE_CONFIDENCE if zones and confidence == CONFIDENCE_THRESHOLD else confidence
         detector = PersonDetector(
-            confidence=confidence, model_path=model_path, device=device,
+            confidence=effective_confidence, model_path=model_path, device=device,
             image_size=image_size, iou=iou,
         )
         # A recorded clip with counting zones only counts inside them (see detection/zones.py).
-        zones = load_zones(video) if video else None
         if zones:
-            if confidence == CONFIDENCE_THRESHOLD:
-                detector.confidence = ZONE_CONFIDENCE
             detector = ZoneDetector(detector, zones)
         # Median of recent frames so one missed detection doesn't flicker the count.
         smoother = CountSmoother(SMOOTHING_WINDOW)
@@ -297,7 +299,7 @@ def run_preview(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Detect people in live webcam footage with YOLO11n.")
+    parser = argparse.ArgumentParser(description="Detect people in webcam footage or video with YOLO11 / YOLO26.")
     parser.add_argument(
         "--camera", type=int, default=CAMERA_INDEX,
         help=f"Camera index (default: {CAMERA_INDEX}; USB cameras can also be index 0).",
@@ -314,11 +316,13 @@ def main(argv=None):
                         help="Inference device: auto, cpu, cuda, or GPU index such as 0/cuda:0. "
                              "Falls back to CPU if CUDA is unavailable or fails.")
     parser.add_argument("--model", default=MODEL_PATH,
-                        help=f"YOLO weights path (default: {MODEL_PATH}).")
+                        help="YOLO weights: yolo11n.pt, yolo11s.pt, yolo26n.pt, yolo26s.pt, "
+                             f"or a custom path (default: {MODEL_PATH}).")
     parser.add_argument("--imgsz", type=int, default=IMAGE_SIZE,
                         help=f"YOLO inference image size (default: {IMAGE_SIZE}).")
     parser.add_argument("--iou", type=float, default=IOU_THRESHOLD,
-                        help=f"Box overlap threshold for NMS, 0-1 (default: {IOU_THRESHOLD}).")
+                        help=f"NMS box overlap threshold, 0-1 (default: {IOU_THRESHOLD}); "
+                             "may not apply to YOLO26 end-to-end inference.")
     parser.add_argument(
         "--confidence", type=float, default=CONFIDENCE_THRESHOLD,
         help=f"Minimum person confidence from 0 to 1 (default: {CONFIDENCE_THRESHOLD}).",
@@ -393,6 +397,7 @@ def main(argv=None):
     # Reject invalid options before loading weights or opening the webcam.
     try:
         args.device = normalize_device(args.device)
+        args.model = normalize_model_path(args.model)
     except ValueError as error:
         parser.error(str(error))
     if args.camera < 0:

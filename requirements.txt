@@ -1,4 +1,5 @@
-ultralytics>=8.3.0
+ultralytics>=8.4.0  # YOLO26 support; YOLO11 remains the default baseline.
+packaging>=20.0  # Parse the installed Ultralytics version for the YOLO26 guard.
 opencv-python
 numpy
 
