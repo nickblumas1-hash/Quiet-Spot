@@ -32,6 +32,23 @@ If the virtual environment isn't activated, use `.\.venv\Scripts\python.exe` whe
 README says `python`. The first run downloads `yolo11n.pt` (needs internet); it's kept out
 of Git.
 
+For NVIDIA acceleration (including an RTX 3070 Ti), install a CUDA-enabled PyTorch
+build into the **same virtual environment**, using the command from the official
+[PyTorch installation selector](https://pytorch.org/get-started/locally/). Choose your OS,
+Pip, Python and a CUDA build supported by your driver. A CPU-only PyTorch build cannot
+use the GPU. Check the installation with:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import torch; print('CUDA available:', torch.cuda.is_available()); print('GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+```
+
+QuiteSpot defaults to `--device auto`: it checks `torch.cuda.is_available()` and passes
+`device="cuda:0"` to YOLO when available, or `device="cpu"` otherwise. The chosen device
+is printed at startup. An unavailable requested GPU, or a CUDA inference failure such
+as GPU memory exhaustion, switches that detector to CPU. Inference is retried once
+with a fresh CPU model, and later frames stay on CPU. Errors unrelated to CUDA are
+reported normally. `--device cpu` forces CPU inference.
+
 For the phone link, install Cloudflare's tunnel once: `winget install Cloudflare.cloudflared`
 (Mac: `brew install cloudflared`), then open a new terminal.
 
@@ -78,6 +95,18 @@ python app.py --serve --area test2 --no-window --public --video demo_videos\libr
 
 Stop any of these with **Ctrl+C**. Leave out `--no-window` to also get the OpenCV window.
 
+For an external USB camera, select its index (often `1` or `2`). For example, on Windows:
+
+```powershell
+python app.py --camera 1 --camera-backend dshow --device auto --confidence 0.5 --imgsz 640 --width 1280 --height 720 --fps 30
+```
+
+Leave out `--camera-backend dshow` to let OpenCV choose the backend. Camera resolution
+and FPS are requests; a camera may use its nearest supported mode. Detection options
+also apply to recorded clips and Demo 2; Demo 2 keeps its tuned confidence thresholds.
+Higher `--imgsz` values can help with small people but need more processing time and
+memory. See [Ultralytics prediction settings](https://docs.ultralytics.com/modes/predict/).
+
 ## Options
 
 | Option | What it does |
@@ -89,11 +118,17 @@ Stop any of these with **Ctrl+C**. Leave out `--no-window` to also get the OpenC
 | `--cloud URL` / `--cloud-key KEY` | Also send counts to the hosted user view (Render). |
 | `--demo2 CLIP` / `--no-demo2` | Run a looping clip as a second camera (Demo 2), or don't. |
 | `--video CLIP` / `--speed N` | Use a clip instead of the webcam; `--speed 0.25` plays it at quarter speed. |
-| `--camera N` | Webcam index (`1` for a second camera). |
+| `--camera N` | Built-in or external USB camera index (`0` by default; try `1` or `2` for USB). |
+| `--camera-backend NAME` | `auto` (default), `dshow` / `msmf` (Windows), or `v4l2` (Linux). |
+| `--width W` / `--height H` / `--fps N` | Requested capture settings (default 1280 x 720 at 30 FPS). |
+| `--device DEVICE` | `auto` (default), `cpu`, `cuda`, or a GPU index (`0` / `cuda:0`). Unavailable or failing CUDA falls back to CPU. |
+| `--model PATH` | YOLO weights (default `yolo11n.pt`). |
+| `--imgsz N` | Inference image size (default 640). |
+| `--iou N` | NMS overlap threshold, 0-1 (default 0.45). |
 | `--confidence C` | Minimum detection confidence, 0-1 (default 0.5). |
 | `--api URL` | Publish to a backend elsewhere instead of this laptop. |
 
-Run `python app.py --help` for the full list.
+Run `python app.py --help` for the full list. Defaults are in `config/settings.py`.
 
 ## How counting works
 
@@ -133,6 +168,13 @@ python -m unittest discover -s tests -v
 
 **The camera won't open.** Check the connection, the OS camera permission, and that no
 other app (Zoom, Teams, a browser tab) is using it. Try `--camera 1`.
+For a Windows USB camera, also try `--camera-backend dshow` or `--camera-backend msmf`.
+
+**YOLO uses CPU despite an NVIDIA GPU.** Run the CUDA check above with the Python
+executable used to start QuiteSpot. Confirm the PyTorch build supports CUDA and the
+NVIDIA driver is compatible. If inference logs a CUDA error, QuiteSpot retries on CPU;
+lower `--imgsz` or stop other GPU workloads if memory was exhausted, then restart to
+try the GPU again.
 
 **Windows: WinError 4551 naming `torch/lib/c10.dll`.** An Application Control policy blocked
 PyTorch before YOLO could load; downloading `yolo11n.pt` won't fix it. The device

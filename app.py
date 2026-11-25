@@ -9,6 +9,7 @@ and ``--public`` for an https link (student page only) that phones can open.
 """
 
 import argparse
+import logging
 import os
 import sys
 import time
@@ -16,19 +17,28 @@ from pathlib import Path
 
 import cv2
 
-from camera.cameraHandler import CameraHandler
+from camera.cameraHandler import CAMERA_BACKENDS, CameraHandler
 from camera.video_source import VideoFileSource
 from config.settings import (
     API_URL,
+    CAMERA_BACKEND,
+    CAMERA_FPS,
+    CAMERA_HEIGHT,
+    CAMERA_INDEX,
+    CAMERA_WIDTH,
     CONFIDENCE_THRESHOLD,
     CROWD_HIGH_THRESHOLD,
     CROWD_MODERATE_THRESHOLD,
+    DEVICE,
+    IMAGE_SIZE,
+    IOU_THRESHOLD,
+    MODEL_PATH,
     SMOOTHING_WINDOW,
 )
 from detection.classifier import CrowdClassifier
 from detection.counter import PeopleCounter
 from detection.dedupe import suppress_nested
-from detection.detector import PersonDetector
+from detection.detector import PersonDetector, normalize_device
 from detection.tiled import TiledDetector
 from detection.zones import ZoneDetector, load_zones, zone_pixels
 from detection.smoother import CountSmoother
@@ -93,13 +103,12 @@ def stream_view(frame, people, zones=None):
     return draw_zones(small, zones), scaled
 
 
-def make_detector(confidence: float, video: str | None = None):
-    """The webcam uses YOLO on the whole frame. A clip with a .zones.json file
-    counts only inside its study zones; any other clip uses overlapping tiles."""
+def make_detector(confidence: float, video: str | None = None, **detector_options):
+    """Demo 2 counts within configured zones, or overlapping tiles without zones."""
     zones = load_zones(video) if video else None
     if zones:
-        return ZoneDetector(PersonDetector(confidence=ZONE_CONFIDENCE), zones), zones
-    return TiledDetector(PersonDetector(confidence=confidence), *DEMO2_TILES), None
+        return ZoneDetector(PersonDetector(confidence=ZONE_CONFIDENCE, **detector_options), zones), zones
+    return TiledDetector(PersonDetector(confidence=confidence, **detector_options), *DEMO2_TILES), None
 
 
 def make_publisher(area_id: str | None, api_url: str, cloud_url: str | None = None,
@@ -116,7 +125,8 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
                      moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
                      high_threshold: int = CROWD_HIGH_THRESHOLD,
                      cloud_url: str | None = None, cloud_key: str | None = None,
-                     local_key: str | None = None):
+                     local_key: str | None = None, *, model_path=MODEL_PATH,
+                     device=DEVICE, image_size=IMAGE_SIZE, iou=IOU_THRESHOLD):
     """Run YOLO on a looping clip in the background as a second camera (Demo 2).
 
     Loads its own model copy, counts people on overlapping tiles (the clip is a
@@ -133,7 +143,10 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
         counter, smoother = PeopleCounter(), CountSmoother(SMOOTHING_WINDOW)
         fps, last = 0.0, time.monotonic()
         try:
-            detector, zones = make_detector(DEMO2_CONFIDENCE, video)
+            detector, zones = make_detector(
+                DEMO2_CONFIDENCE, video, model_path=model_path,
+                device=device, image_size=image_size, iou=iou,
+            )
             with VideoFileSource(video, speed=speed) as source:
                 publisher.start()
                 if stream is not None:
@@ -160,7 +173,7 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
                                 "confidence": round(conf, 3) if conf is not None else None,
                                 "confidences": [round(p.confidence, 3) for p in people],
                                 "crowd_level": crowd_level, "area_id": area_id,
-                                "fps": round(fps, 1), "model": "YOLO11n", "source": "video",
+                                "fps": round(fps, 1), "model": Path(model_path).stem, "source": "video",
                             }, original_jpeg=encode_for_stream(frame))
         except Exception as error:  # Keep Demo 1 running even if the clip fails.
             print(f"Demo 2 stopped: {error}", file=sys.stderr)
@@ -175,7 +188,7 @@ def start_demo2_feed(video: str, area_id: str, api_url: str, speed: float, strea
 
 
 def run_preview(
-    camera_index: int = 0,
+    camera_index: int = CAMERA_INDEX,
     confidence: float = CONFIDENCE_THRESHOLD,
     moderate_threshold: int = CROWD_MODERATE_THRESHOLD,
     high_threshold: int = CROWD_HIGH_THRESHOLD,
@@ -185,6 +198,15 @@ def run_preview(
     area_id: str | None = None,
     video: str | None = None,
     video_speed: float = 1.0,
+    *,
+    model_path: str = MODEL_PATH,
+    device: str = DEVICE,
+    image_size: int = IMAGE_SIZE,
+    iou: float = IOU_THRESHOLD,
+    camera_width: int = CAMERA_WIDTH,
+    camera_height: int = CAMERA_HEIGHT,
+    camera_fps: int = CAMERA_FPS,
+    camera_backend: str = CAMERA_BACKEND,
 ):
     """Detect, count, and classify each frame, releasing resources on every exit."""
     dashboard = Dashboard(WINDOW_NAME) if show_window else None
@@ -192,7 +214,10 @@ def run_preview(
         # Reuse these objects across frames so model weights load only once.
         classifier = CrowdClassifier(moderate_threshold, high_threshold)
         counter = PeopleCounter()
-        detector = PersonDetector(confidence=confidence)
+        detector = PersonDetector(
+            confidence=confidence, model_path=model_path, device=device,
+            image_size=image_size, iou=iou,
+        )
         # A recorded clip with counting zones only counts inside them (see detection/zones.py).
         zones = load_zones(video) if video else None
         if zones:
@@ -205,7 +230,10 @@ def run_preview(
             publisher.start()
         # The context manager releases the webcam on normal exits and errors.
         # A recorded clip stands in for the webcam when --video is given (demo backup).
-        source = VideoFileSource(video, speed=video_speed) if video else CameraHandler(camera_index)
+        source = VideoFileSource(video, speed=video_speed) if video else CameraHandler(
+            camera_index, width=camera_width, height=camera_height,
+            fps=camera_fps, backend=camera_backend,
+        )
         with source as camera:
             if stream is not None:
                 stream.attach_publisher(publisher)
@@ -251,7 +279,7 @@ def run_preview(
                             "crowd_level": crowd_level,
                             "area_id": area_id,
                             "fps": round(fps, 1),
-                            "model": "YOLO11n",
+                            "model": Path(model_path).stem,
                         }, original_jpeg=encode_for_stream(frame))
                 if dashboard is None:
                     continue  # Headless: stop with Ctrl+C in the terminal.
@@ -271,9 +299,26 @@ def run_preview(
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Detect people in live webcam footage with YOLO11n.")
     parser.add_argument(
-        "--camera", type=int, default=0,
-        help="Camera index (default: 0, the default webcam).",
+        "--camera", type=int, default=CAMERA_INDEX,
+        help=f"Camera index (default: {CAMERA_INDEX}; try 1 or 2 for an external USB camera).",
     )
+    parser.add_argument("--camera-backend", choices=CAMERA_BACKENDS, default=CAMERA_BACKEND,
+                        help="Capture backend; try dshow for a Windows USB camera (default: auto).")
+    parser.add_argument("--width", type=int, default=CAMERA_WIDTH,
+                        help=f"Requested camera width (default: {CAMERA_WIDTH}).")
+    parser.add_argument("--height", type=int, default=CAMERA_HEIGHT,
+                        help=f"Requested camera height (default: {CAMERA_HEIGHT}).")
+    parser.add_argument("--fps", type=int, default=CAMERA_FPS,
+                        help=f"Requested camera FPS (default: {CAMERA_FPS}).")
+    parser.add_argument("--device", default=DEVICE,
+                        help="Inference device: auto, cpu, cuda, or GPU index such as 0/cuda:0. "
+                             "Falls back to CPU if CUDA is unavailable or fails.")
+    parser.add_argument("--model", default=MODEL_PATH,
+                        help=f"YOLO weights path (default: {MODEL_PATH}).")
+    parser.add_argument("--imgsz", type=int, default=IMAGE_SIZE,
+                        help=f"YOLO inference image size (default: {IMAGE_SIZE}).")
+    parser.add_argument("--iou", type=float, default=IOU_THRESHOLD,
+                        help=f"Box overlap threshold for NMS, 0-1 (default: {IOU_THRESHOLD}).")
     parser.add_argument(
         "--confidence", type=float, default=CONFIDENCE_THRESHOLD,
         help=f"Minimum person confidence from 0 to 1 (default: {CONFIDENCE_THRESHOLD}).",
@@ -346,6 +391,16 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     # Reject invalid options before loading weights or opening the webcam.
+    try:
+        args.device = normalize_device(args.device)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.camera < 0:
+        parser.error("--camera must be a non-negative index")
+    if min(args.width, args.height, args.fps, args.imgsz) <= 0:
+        parser.error("--width, --height, --fps, and --imgsz must be positive integers")
+    if not 0 <= args.iou <= 1:
+        parser.error("--iou must be between 0 and 1")
     if not 0 <= args.confidence <= 1:
         parser.error("--confidence must be between 0 and 1")
     if not 0 < args.moderate_threshold < args.high_threshold:
@@ -375,6 +430,7 @@ def main(argv=None):
             args.demo2 = str(DEMO2_VIDEO)
     if args.video and not Path(args.video).is_file():
         parser.error(f"can't find the video file '{args.video}'")
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.serve:
         try:
             start_backend_in_background()
@@ -429,15 +485,16 @@ def main(argv=None):
                 stream=frame_buffer.for_feed("2") if args.serve else None,
                 moderate_threshold=args.moderate_threshold, high_threshold=args.high_threshold,
                 cloud_url=args.cloud, cloud_key=args.cloud_key, local_key=local_key,
+                model_path=args.model, device=args.device, image_size=args.imgsz, iou=args.iou,
             )
         except RuntimeError as error:
             print(f"Warning: Demo 2 didn't start: {error}", file=sys.stderr)
     try:
         what = f"video {args.video} (looping{f', {args.speed:g}x speed' if args.speed != 1 else ''})" if args.video else "webcam"
         if args.no_window:
-            print(f"Loading YOLO11n and starting {what}. Press Ctrl+C here to stop.")
+            print(f"Loading {args.model} and starting {what}. Press Ctrl+C here to stop.")
         else:
-            print(f"Loading YOLO11n and starting {what}. Press Q or Esc, or close the window to stop.")
+            print(f"Loading {args.model} and starting {what}. Press Q or Esc, or close the window to stop.")
         if args.serve:
             print(f"Live YOLO view: {args.api}/detect.html")
         run_preview(
@@ -447,6 +504,9 @@ def main(argv=None):
             area_id=args.area,
             video=args.video,
             video_speed=args.speed,
+            model_path=args.model, device=args.device, image_size=args.imgsz, iou=args.iou,
+            camera_width=args.width, camera_height=args.height,
+            camera_fps=args.fps, camera_backend=args.camera_backend,
         )
     except KeyboardInterrupt:
         print("\nVideo stopped." if args.video else "\nWebcam stopped.")

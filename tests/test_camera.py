@@ -42,6 +42,27 @@ class CameraTests(unittest.TestCase):
         camera.release()
         self.assertEqual(self.capture.release.call_count, 2)
 
+    def test_external_usb_camera_with_explicit_backend_and_capture_settings(self):
+        with CameraHandler(1, width=1920, height=1080, fps=60, backend="dshow") as camera:
+            self.assertIs(camera.read_frame(), self.frame)
+        self.video_capture.assert_called_once_with(1, cv2.CAP_DSHOW)
+        self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+        self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        self.capture.set.assert_any_call(cv2.CAP_PROP_FPS, 60)
+        self.capture.release.assert_called_once()
+
+    def test_unsupported_capture_settings_keep_camera_usable(self):
+        self.capture.set.return_value = False
+        with CameraHandler(1) as camera:
+            self.assertIs(camera.read_frame(), self.frame)
+
+    def test_invalid_capture_options_do_not_open_camera(self):
+        for options in ({"camera_index": -1}, {"width": 0}, {"height": -1},
+                        {"fps": 0}, {"backend": "unknown"}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                CameraHandler(**options)
+        self.video_capture.assert_not_called()
+
     def test_failed_open_releases_camera(self):
         self.capture.isOpened.return_value = False
         with self.assertRaisesRegex(RuntimeError, "Cannot open camera 0"):
@@ -93,10 +114,12 @@ class PreviewTests(unittest.TestCase):
     def test_continuous_frames_until_quit(self):
         self.wait.side_effect = [-1, -1, ord("q")]
         app.run_preview()
-        self.handler.assert_called_once_with(0)
+        self.handler.assert_called_once_with(0, width=1280, height=720, fps=30, backend="auto")
         self.assertEqual(self.camera.read_frame.call_count, 3)
         self.assertEqual(self.show.call_count, 3)
-        self.detector.assert_called_once_with(confidence=0.5)
+        self.detector.assert_called_once_with(
+            confidence=0.5, model_path="yolo11n.pt", device="auto", image_size=640, iou=0.45,
+        )
         self.assertEqual(self.detector.return_value.detect.call_count, 3)
         self.detector.return_value.detect.assert_called_with(self.camera.read_frame.return_value)
         self.draw.assert_called_with(
@@ -176,8 +199,48 @@ class PreviewTests(unittest.TestCase):
     def test_cli_passes_confidence(self):
         with patch("builtins.print"):
             self.assertEqual(app.main(["--confidence", "0.75"]), 0)
-        self.detector.assert_called_once_with(confidence=0.75)
+        self.detector.assert_called_once_with(
+            confidence=0.75, model_path="yolo11n.pt", device="auto", image_size=640, iou=0.45,
+        )
         self.assert_cleaned_up()
+
+    def test_cli_passes_gpu_detection_and_usb_capture_options(self):
+        with patch("builtins.print"):
+            self.assertEqual(app.main([
+                "--camera", "1", "--camera-backend", "dshow",
+                "--width", "1920", "--height", "1080", "--fps", "60",
+                "--device", "0", "--imgsz", "960", "--iou", "0.6", "--model", "custom.pt",
+            ]), 0)
+        self.handler.assert_called_once_with(1, width=1920, height=1080, fps=60, backend="dshow")
+        self.detector.assert_called_once_with(
+            confidence=0.5, model_path="custom.pt", device="cuda:0", image_size=960, iou=0.6,
+        )
+        self.assert_cleaned_up()
+
+    def test_demo2_wrappers_preserve_detection_options(self):
+        options = dict(model_path="custom.pt", device="cpu", image_size=960, iou=0.6)
+        for zones in (None, [{"box": [0, 0, 1, 1]}]):
+            with self.subTest(zones=zones), patch("app.load_zones", return_value=zones):
+                self.detector.reset_mock()
+                wrapped, actual_zones = app.make_detector(0.25, "clip.mp4", **options)
+                self.detector.assert_called_once_with(
+                    confidence=app.ZONE_CONFIDENCE if zones else 0.25, **options,
+                )
+                self.assertIs(wrapped.detector, self.detector.return_value)
+                self.assertEqual(actual_zones, zones)
+
+    def test_invalid_device_detection_and_capture_options_fail_before_loading(self):
+        for options in (
+            ["--device", "gpu"], ["--device", "cuda:-1"], ["--camera", "-1"],
+            ["--imgsz", "0"], ["--width", "0"], ["--height", "-1"], ["--fps", "0"],
+            ["--iou", "nan"], ["--iou", "inf"], ["--iou", "1.1"],
+            ["--camera-backend", "unknown"],
+        ):
+            with self.subTest(options=options), patch("sys.stderr"), self.assertRaises(SystemExit) as result:
+                app.main(options)
+            self.assertEqual(result.exception.code, 2)
+        self.detector.assert_not_called()
+        self.handler.assert_not_called()
 
     def test_cli_rejects_invalid_confidence_before_loading(self):
         for value in ("-0.1", "1.1", "nan", "inf"):
@@ -204,7 +267,7 @@ class PreviewTests(unittest.TestCase):
         self.camera.read_frame.side_effect = RuntimeError("disconnected")
         with patch("sys.stderr") as stderr, patch("builtins.print") as output:
             self.assertEqual(app.main(["--camera", "2"]), 1)
-        self.handler.assert_called_once_with(2)
+        self.handler.assert_called_once_with(2, width=1280, height=720, fps=30, backend="auto")
         output.assert_any_call("Application error: disconnected", file=stderr)
         self.assert_cleaned_up()
 

@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from detection.detector import PersonDetection, PersonDetector
+from detection.detector import PersonDetection, PersonDetector, normalize_device, select_device
 from utils.visualization import draw_crowd_status, draw_detections
 
 
@@ -22,6 +22,7 @@ def result_with_boxes(rows):
 class DetectorTests(unittest.TestCase):
     def setUp(self):
         self.loader = patch("detection.detector.load_model").start()
+        self.device_selector = patch("detection.detector.select_device", return_value="cpu").start()
         self.addCleanup(patch.stopall)
         self.model = self.loader.return_value
         self.frame = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -47,7 +48,8 @@ class DetectorTests(unittest.TestCase):
             PersonDetection((15, 25, 55, 95), 0.5),
         ])
         self.model.predict.assert_called_once_with(
-            source=self.frame, classes=[0], conf=0.5, iou=0.45, verbose=False
+            source=self.frame, classes=[0], conf=0.5, iou=0.45,
+            imgsz=640, device="cpu", verbose=False
         )
 
     def test_custom_threshold(self):
@@ -95,6 +97,116 @@ class DetectorTests(unittest.TestCase):
         self.model.predict.side_effect = ValueError("invalid input")
         with self.assertRaisesRegex(RuntimeError, "YOLO person detection failed"):
             PersonDetector().detect(self.frame)
+
+    def test_custom_settings_reach_gpu_prediction(self):
+        self.device_selector.return_value = "cuda:1"
+        self.model.predict.return_value = []
+        detector = PersonDetector(model_path="custom.pt", device="cuda:1", image_size=960, iou=0.6)
+        detector.detect(self.frame)
+        self.loader.assert_called_once_with("custom.pt")
+        self.device_selector.assert_called_once_with("cuda:1")
+        self.assertEqual(self.model.predict.call_args.kwargs["device"], "cuda:1")
+        self.assertEqual(self.model.predict.call_args.kwargs["imgsz"], 960)
+        self.assertEqual(self.model.predict.call_args.kwargs["iou"], 0.6)
+
+    def test_cuda_failure_reloads_cpu_model_and_stays_on_cpu(self):
+        for message in ("CUDA out of memory", "cuDNN error", "CUDA driver initialization failed"):
+            with self.subTest(message=message):
+                self.device_selector.return_value = "cuda:0"
+                gpu, cpu = Mock(), Mock()
+                gpu.predict.side_effect = RuntimeError(message)
+                cpu.predict.return_value = [result_with_boxes([[1, 2, 30, 40, 0.9, 0]])]
+                self.loader.side_effect = [gpu, cpu]
+                self.loader.reset_mock()
+                detector = PersonDetector()
+                with self.assertLogs("detection.detector", level="WARNING"):
+                    people = detector.detect(self.frame)
+                self.assertEqual(len(people), 1)
+                self.assertEqual(detector.detect(self.frame), people)
+                self.assertEqual(detector.device, "cpu")
+                self.assertEqual(self.loader.call_count, 2)
+                gpu.predict.assert_called_once()
+                self.assertEqual(cpu.predict.call_count, 2)
+                self.assertTrue(all(c.kwargs["device"] == "cpu" for c in cpu.predict.call_args_list))
+
+    def test_non_cuda_gpu_error_does_not_trigger_fallback(self):
+        self.device_selector.return_value = "cuda:0"
+        self.model.predict.side_effect = ValueError("invalid frame")
+        detector = PersonDetector()
+        with self.assertRaisesRegex(RuntimeError, "invalid frame"):
+            detector.detect(self.frame)
+        self.loader.assert_called_once()
+        self.assertEqual(detector.device, "cuda:0")
+
+    def test_cpu_failure_is_not_retried(self):
+        self.model.predict.side_effect = RuntimeError("out of memory")
+        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+            PersonDetector().detect(self.frame)
+        self.loader.assert_called_once()
+        self.model.predict.assert_called_once()
+
+    def test_failed_cpu_retry_is_reported(self):
+        self.device_selector.return_value = "cuda:0"
+        cpu = Mock()
+        self.model.predict.side_effect = RuntimeError("CUDA failure")
+        cpu.predict.side_effect = RuntimeError("CPU inference failed")
+        self.loader.side_effect = [self.model, cpu]
+        detector = PersonDetector()
+        with self.assertLogs("detection.detector", level="WARNING"), \
+                self.assertRaisesRegex(RuntimeError, "CPU inference failed"):
+            detector.detect(self.frame)
+        cpu.predict.assert_called_once()
+
+    def test_invalid_settings_do_not_load_weights(self):
+        for options in ({"device": "mystery"}, {"image_size": 0}, {"image_size": 1.5},
+                        {"iou": -0.1}, {"iou": float("nan")}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                PersonDetector(**options)
+        self.loader.assert_not_called()
+
+
+class DeviceSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.torch = Mock()
+        self.torch.cuda.is_available.return_value = True
+        self.torch.cuda.device_count.return_value = 2
+        patch.dict("sys.modules", {"torch": self.torch}).start()
+        self.addCleanup(patch.stopall)
+
+    def test_auto_selects_first_gpu(self):
+        self.assertEqual(select_device(), "cuda:0")
+
+    def test_auto_selects_cpu_without_cuda(self):
+        self.torch.cuda.is_available.return_value = False
+        self.assertEqual(select_device(), "cpu")
+
+    def test_explicit_cpu_does_not_probe_cuda(self):
+        self.assertEqual(select_device("cpu"), "cpu")
+        self.torch.cuda.is_available.assert_not_called()
+
+    def test_explicit_index_selects_requested_gpu(self):
+        for device in (1, "1", "cuda:1"):
+            with self.subTest(device=device):
+                self.assertEqual(select_device(device), "cuda:1")
+
+    def test_missing_requested_gpu_falls_back(self):
+        with self.assertLogs("detection.detector", level="WARNING"):
+            self.assertEqual(select_device("cuda:2"), "cpu")
+        self.torch.cuda.is_available.return_value = False
+        with self.assertLogs("detection.detector", level="WARNING"):
+            self.assertEqual(select_device("cuda:0"), "cpu")
+
+    def test_cuda_probe_failure_falls_back(self):
+        self.torch.cuda.is_available.side_effect = RuntimeError("driver failed")
+        with self.assertLogs("detection.detector", level="WARNING"):
+            self.assertEqual(select_device(), "cpu")
+
+    def test_normalizes_aliases_and_rejects_invalid_devices(self):
+        for device in ("cuda", "CUDA:0", "0", 0):
+            self.assertEqual(normalize_device(device), "cuda:0")
+        for device in ("", "gpu", "cuda:-1", "0,1", None):
+            with self.subTest(device=device), self.assertRaises(ValueError):
+                select_device(device)
 
 
 class VisualizationTests(unittest.TestCase):

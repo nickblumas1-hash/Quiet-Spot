@@ -100,9 +100,17 @@ class CloudPublishingTests(unittest.TestCase):
             patch.object(app.tunnel_state, "public_url", None),
             patch("builtins.print"),
         ):
-            self.assertEqual(app.main(["--serve", "--no-window", "--cloud", "https://example.onrender.com"]), 0)
+            self.assertEqual(app.main([
+                "--serve", "--no-window", "--cloud", "https://example.onrender.com",
+                "--device", "cpu", "--imgsz", "960", "--iou", "0.6", "--model", "custom.pt",
+            ]), 0)
         self.assertEqual(preview.call_args.kwargs["area_id"], "test")
         self.assertEqual(demo2.call_args.args[:2], (str(app.DEMO2_VIDEO), "test2"))
+        for call_args in (preview.call_args, demo2.call_args):
+            self.assertEqual(call_args.kwargs["device"], "cpu")
+            self.assertEqual(call_args.kwargs["image_size"], 960)
+            self.assertEqual(call_args.kwargs["iou"], 0.6)
+            self.assertEqual(call_args.kwargs["model_path"], "custom.pt")
         cloud, local = preview.call_args.args[4].publishers
         self.assertEqual((cloud.area_id, cloud.api_key), ("test", "camera-key"))
         self.assertEqual((local.area_id, local.api_key), ("test", "camera-key"))

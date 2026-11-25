@@ -1,6 +1,8 @@
 """Defaults for local person detection and crowd classification."""
 
 MODEL_PATH = "yolo11n.pt"  # Local weights, downloaded by Ultralytics if missing.
+DEVICE = "auto"  # First CUDA GPU when available; otherwise CPU. Also accepts cpu/cuda:N.
+IMAGE_SIZE = 640  # YOLO inference size; larger values can find smaller people but cost more.
 CONFIDENCE_THRESHOLD = 0.5  # Minimum model confidence required to count a person.
 PERSON_CLASS_ID = 0  # Person in the pretrained COCO class list.
 # Duplicate boxes: YOLO merges boxes overlapping more than IOU_THRESHOLD (its default
@@ -10,8 +12,11 @@ IOU_THRESHOLD = 0.45
 NESTED_OVERLAP = 0.8
 
 # Requested webcam resolution; cameras may select the nearest supported mode.
+CAMERA_INDEX = 0  # Try 1 or 2 for an external USB camera.
 CAMERA_WIDTH = 1280
 CAMERA_HEIGHT = 720
+CAMERA_FPS = 30
+CAMERA_BACKEND = "auto"  # auto, dshow, msmf (Windows), or v4l2 (Linux).
 
 # Inclusive person-count lower bounds; require 0 < moderate < high.
 # Defaults: Low = 0-4, Moderate = 5-14, High = 15+ people in the current frame.

@@ -2,7 +2,15 @@
 
 import cv2
 
-from config.settings import CAMERA_HEIGHT, CAMERA_WIDTH
+from config.settings import CAMERA_BACKEND, CAMERA_FPS, CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH
+
+
+CAMERA_BACKENDS = {
+    "auto": cv2.CAP_ANY,
+    "dshow": cv2.CAP_DSHOW,
+    "msmf": cv2.CAP_MSMF,
+    "v4l2": cv2.CAP_V4L2,
+}
 
 
 class CameraHandler:
@@ -12,8 +20,17 @@ class CameraHandler:
     Calling ``start()`` and ``release()`` more than once is safe.
     """
 
-    def __init__(self, camera_index: int = 0):
+    def __init__(self, camera_index: int = CAMERA_INDEX, *, width: int = CAMERA_WIDTH,
+                 height: int = CAMERA_HEIGHT, fps: int = CAMERA_FPS,
+                 backend: str = CAMERA_BACKEND):
+        if not isinstance(camera_index, int) or camera_index < 0:
+            raise ValueError("Camera index must be a non-negative integer.")
+        if any(not isinstance(value, int) or value <= 0 for value in (width, height, fps)):
+            raise ValueError("Camera width, height, and FPS must be positive integers.")
+        if backend not in CAMERA_BACKENDS:
+            raise ValueError(f"Camera backend must be one of: {', '.join(CAMERA_BACKENDS)}.")
         self.camera_index = camera_index
+        self.width, self.height, self.fps, self.backend = width, height, fps, backend
         self._capture = None
 
     def start(self):
@@ -22,7 +39,10 @@ class CameraHandler:
         if self._capture is not None:
             return self
 
-        self._capture = cv2.VideoCapture(self.camera_index)
+        self._capture = (
+            cv2.VideoCapture(self.camera_index) if self.backend == "auto"
+            else cv2.VideoCapture(self.camera_index, CAMERA_BACKENDS[self.backend])
+        )
         try:
             if not self._capture.isOpened():
                 raise RuntimeError(
@@ -31,8 +51,9 @@ class CameraHandler:
                 )
             # Request HD capture. Unsupported settings can return False; keep
             # using the camera's available resolution in that case.
-            self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
-            self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
+            self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+            self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            self._capture.set(cv2.CAP_PROP_FPS, self.fps)
         except BaseException:
             # Startup must release its capture even if interrupted with Ctrl+C.
             self.release()
