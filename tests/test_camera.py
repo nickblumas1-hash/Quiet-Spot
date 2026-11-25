@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 import app
-from camera.cameraHandler import CameraHandler
+from camera.cameraHandler import CAMERA_BACKENDS, CameraHandler
 
 
 class CameraTests(unittest.TestCase):
@@ -24,13 +24,16 @@ class CameraTests(unittest.TestCase):
     def test_default_camera_and_frame(self):
         with CameraHandler() as camera:
             self.assertIs(camera.read_frame(), self.frame)
-        self.video_capture.assert_called_once_with(0)
+        if app.CAMERA_BACKEND == "auto":
+            self.video_capture.assert_called_once_with(0)
+        else:
+            self.video_capture.assert_called_once_with(0, CAMERA_BACKENDS[app.CAMERA_BACKEND])
         self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         self.capture.set.assert_any_call(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         self.capture.release.assert_called_once()
 
     def test_start_and_release_are_idempotent_and_can_restart(self):
-        camera = CameraHandler(2)
+        camera = CameraHandler(2, backend="auto")
         camera.start()
         camera.start()
         self.video_capture.assert_called_once_with(2)
@@ -114,7 +117,7 @@ class PreviewTests(unittest.TestCase):
     def test_continuous_frames_until_quit(self):
         self.wait.side_effect = [-1, -1, ord("q")]
         app.run_preview()
-        self.handler.assert_called_once_with(0, width=1280, height=720, fps=30, backend="auto")
+        self.handler.assert_called_once_with(0, width=1280, height=720, fps=30, backend=app.CAMERA_BACKEND)
         self.assertEqual(self.camera.read_frame.call_count, 3)
         self.assertEqual(self.show.call_count, 3)
         self.detector.assert_called_once_with(
@@ -267,7 +270,7 @@ class PreviewTests(unittest.TestCase):
         self.camera.read_frame.side_effect = RuntimeError("disconnected")
         with patch("sys.stderr") as stderr, patch("builtins.print") as output:
             self.assertEqual(app.main(["--camera", "2"]), 1)
-        self.handler.assert_called_once_with(2, width=1280, height=720, fps=30, backend="auto")
+        self.handler.assert_called_once_with(2, width=1280, height=720, fps=30, backend=app.CAMERA_BACKEND)
         output.assert_any_call("Application error: disconnected", file=stderr)
         self.assert_cleaned_up()
 

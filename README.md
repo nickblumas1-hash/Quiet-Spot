@@ -74,8 +74,13 @@ the cameras and sends counts up with a secret key (`QS_CAMERA_KEY` from Render's
 **Environment** tab):
 
 ```powershell
-python app.py --serve --no-window --cloud https://xcelerate-sqyz.onrender.com --cloud-key (Read-Host "Render camera key")
+python app.py --serve --no-window --camera 0 --camera-backend dshow --cloud https://xcelerate-sqyz.onrender.com --cloud-key (Read-Host "Render camera key")
 ```
+
+This Windows command selects camera `0` with DirectShow, the working combination for
+the tested Logitech C920 setup. Stop an existing run with **Ctrl+C** before restarting.
+Watch **Demo 1** at <http://localhost:8000/detect.html>; Render receives counts only.
+On macOS or Linux, use `--camera-backend auto` instead of `dshow`.
 
 `--cloud` defaults to Demo 1 (`--area test`) and also starts the Demo 2 clip
 (`--no-demo2` to skip it). The admin page's QR code becomes the Render link. Demo 1 and
@@ -95,13 +100,15 @@ python app.py --serve --area test2 --no-window --public --video demo_videos\libr
 
 Stop any of these with **Ctrl+C**. Leave out `--no-window` to also get the OpenCV window.
 
-For an external USB camera, select its index (often `1` or `2`). For example, on Windows:
+For an external USB camera, start with index `0`. If that selects a different device,
+try `1` or `2`; indexes depend on the computer and capture backend. For example, on Windows:
 
 ```powershell
-python app.py --camera 1 --camera-backend dshow --device auto --confidence 0.5 --imgsz 640 --width 1280 --height 720 --fps 30
+python app.py --camera 0 --camera-backend dshow --device auto --confidence 0.5 --imgsz 640 --width 1280 --height 720 --fps 30
 ```
 
-Leave out `--camera-backend dshow` to let OpenCV choose the backend. Camera resolution
+Windows defaults to `dshow`; other platforms default to `auto`. Use
+`--camera-backend auto` to let OpenCV choose the backend. Camera resolution
 and FPS are requests; a camera may use its nearest supported mode. Detection options
 also apply to recorded clips and Demo 2; Demo 2 keeps its tuned confidence thresholds.
 Higher `--imgsz` values can help with small people but need more processing time and
@@ -118,8 +125,8 @@ memory. See [Ultralytics prediction settings](https://docs.ultralytics.com/modes
 | `--cloud URL` / `--cloud-key KEY` | Also send counts to the hosted user view (Render). |
 | `--demo2 CLIP` / `--no-demo2` | Run a looping clip as a second camera (Demo 2), or don't. |
 | `--video CLIP` / `--speed N` | Use a clip instead of the webcam; `--speed 0.25` plays it at quarter speed. |
-| `--camera N` | Built-in or external USB camera index (`0` by default; try `1` or `2` for USB). |
-| `--camera-backend NAME` | `auto` (default), `dshow` / `msmf` (Windows), or `v4l2` (Linux). |
+| `--camera N` | Built-in or external USB camera index (`0` by default; try `1` or `2` if needed). |
+| `--camera-backend NAME` | `dshow` (Windows default), `auto` (default elsewhere), `msmf` (Windows), or `v4l2` (Linux). |
 | `--width W` / `--height H` / `--fps N` | Requested capture settings (default 1280 x 720 at 30 FPS). |
 | `--device DEVICE` | `auto` (default), `cpu`, `cuda`, or a GPU index (`0` / `cuda:0`). Unavailable or failing CUDA falls back to CPU. |
 | `--model PATH` | YOLO weights (default `yolo11n.pt`). |

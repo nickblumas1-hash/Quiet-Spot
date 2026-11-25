@@ -300,10 +300,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Detect people in live webcam footage with YOLO11n.")
     parser.add_argument(
         "--camera", type=int, default=CAMERA_INDEX,
-        help=f"Camera index (default: {CAMERA_INDEX}; try 1 or 2 for an external USB camera).",
+        help=f"Camera index (default: {CAMERA_INDEX}; USB cameras can also be index 0).",
     )
     parser.add_argument("--camera-backend", choices=CAMERA_BACKENDS, default=CAMERA_BACKEND,
-                        help="Capture backend; try dshow for a Windows USB camera (default: auto).")
+                        help=f"Capture backend (default: {CAMERA_BACKEND}); auto lets OpenCV choose.")
     parser.add_argument("--width", type=int, default=CAMERA_WIDTH,
                         help=f"Requested camera width (default: {CAMERA_WIDTH}).")
     parser.add_argument("--height", type=int, default=CAMERA_HEIGHT,
